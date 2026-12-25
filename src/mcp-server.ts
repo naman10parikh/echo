@@ -64,7 +64,8 @@ const TOOLS: EchoTool[] = [
     name: "echo_audit_state",
     description:
       "Scan a path for the new Map() anti-pattern: a source-of-truth Map on serverless is a BUG (P-01); " +
-      "ephemeralCache: new Map() is OK (P-02). The turbo seam echo owns. Returns { bugs, okMaps }.",
+      "ephemeralCache: new Map() is OK (P-02). The turbo seam echo owns. Returns { bugs, okMaps, unreadable }; " +
+      "a path in unreadable was not scanned, so the result is not clean.",
     inputSchema: {
       type: "object",
       properties: { path: { type: "string", description: "file or directory to scan (e.g. app/api/)" } },
@@ -76,11 +77,18 @@ const TOOLS: EchoTool[] = [
       const res = captureJson(() => runAudit(str(args.path), { json: true })) as {
         bugs?: unknown[];
         okMaps?: unknown[];
+        unreadable?: unknown[];
       };
       // A path that cannot be read prints no JSON. Say so: an empty bug list would read as a clean result.
       if (!Array.isArray(res.bugs)) throw new Error(`cannot audit path: ${str(args.path)}`);
       const bugs = res.bugs;
-      return { path: str(args.path), bugs, okMaps: Array.isArray(res.okMaps) ? res.okMaps : [], bugCount: bugs.length };
+      return {
+        path: str(args.path),
+        bugs,
+        okMaps: Array.isArray(res.okMaps) ? res.okMaps : [],
+        unreadable: Array.isArray(res.unreadable) ? res.unreadable : [],
+        bugCount: bugs.length,
+      };
     },
   },
   {

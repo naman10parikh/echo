@@ -109,6 +109,10 @@ export function runCost(input: CostInput, opts: { json?: boolean } = {}): number
       return 1;
     }
   }
+  if (input.regions !== undefined && !Number.isInteger(input.regions)) {
+    process.stderr.write(chalk.red("echo cost: --regions must be a whole number, e.g. 3\n"));
+    return 1;
+  }
   const r = computeCost(input);
   // E2/C10: surface echo's domain-native metric into the run log line (commands/request + projected monthly cost).
   recordDomainMetric({ cmdsPerReq: r.cmdsPerReq, monthlyUSD: r.monthlyUSD });

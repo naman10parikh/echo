@@ -17,6 +17,11 @@ export interface BrainCmdOptions {
 /** Run the brain query. Returns the process exit code (0 = hit, 1 = no match). */
 export function runBrain(query: string, opts: BrainCmdOptions = {}): number {
   const limit = opts.limit ?? 5;
+  // A bad limit is not "no match": say so rather than hide rows that exist.
+  if (!Number.isInteger(limit) || limit < 1) {
+    process.stderr.write(chalk.red("echo brain: --limit must be a whole number, 1 or more\n"));
+    return 1;
+  }
   const hits = searchBrain(query, limit);
 
   if (opts.json) {
