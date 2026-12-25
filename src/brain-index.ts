@@ -18,13 +18,13 @@ import { fileURLToPath } from "node:url";
 export interface BrainChunk {
   /** Citation, e.g. "brain/OPINIONS.md#O-04". */
   readonly citation: string;
-  /** The anchor ID alone, e.g. "O-04" (empty for a file preamble chunk). */
+  /** The anchor ID alone, e.g. "O-04" (empty for a section without one, e.g. a closing summary). */
   readonly anchor: string;
   /** The source file basename, e.g. "OPINIONS.md". */
   readonly file: string;
   /** The section heading line (one line). */
   readonly title: string;
-  /** The full section body (heading + text until the next anchor). */
+  /** The full section body (heading + text until the next anchor or the next heading of its level or above). */
   readonly text: string;
 }
 
@@ -93,7 +93,7 @@ export function tokenize(s: string): string[] {
 export function chunkFile(file: string, content: string): BrainChunk[] {
   const lines = content.split("\n");
   const chunks: BrainChunk[] = [];
-  let current: { anchor: string; title: string; body: string[] } | null = null;
+  let current: { anchor: string; title: string; level: number; body: string[] } | null = null;
 
   const flush = () => {
     if (current && current.body.join("").trim().length > 0) {
@@ -109,9 +109,15 @@ export function chunkFile(file: string, content: string): BrainChunk[] {
 
   for (const line of lines) {
     const m = line.match(ANCHOR_RE);
+    // Same depths as ANCHOR_RE. A single # is left out: TOOL-MATRIX.md has `# comment` lines inside code fences.
+    const level = /^#{2,4}(?=\s)/.exec(line)?.[0].length ?? 0;
     if (m) {
       flush();
-      current = { anchor: m[1], title: line, body: [] };
+      current = { anchor: m[1], title: line, level, body: [] };
+    } else if (current && level > 0 && level <= current.level) {
+      // A heading without an ID ends the row too. Its text stays searchable, cited to the file, not to that row.
+      flush();
+      current = { anchor: "", title: line, level, body: [] };
     } else if (current) {
       current.body.push(line);
     }
@@ -178,10 +184,10 @@ function isStale(path: string, root: string): boolean {
 }
 
 /**
- * Okapi-BM25 search over the brain chunks. Returns the top-`limit` scored hits.
+ * Okapi-BM25 over the brain chunks: every chunk that matches, best first.
  * An anchor-ID query (e.g. "O-04") gets a direct boost so `echo brain O-04` lands its row.
  */
-export function searchBrain(query: string, limit = 5, root = repoRoot()): BrainHit[] {
+function rankChunks(query: string, root: string): { chunk: BrainChunk; score: number }[] {
   const artifact = loadIndex(root);
   const chunks = artifact.chunks;
   if (chunks.length === 0) return [];
@@ -220,9 +226,12 @@ export function searchBrain(query: string, limit = 5, root = repoRoot()): BrainH
     return { chunk, score };
   });
 
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score)
+  return scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
+}
+
+/** Search the brain. Returns the top-`limit` scored hits, each with a short snippet. */
+export function searchBrain(query: string, limit = 5, root = repoRoot()): BrainHit[] {
+  return rankChunks(query, root)
     .slice(0, limit)
     .map(({ chunk, score }) => ({
       citation: chunk.citation,
@@ -245,13 +254,15 @@ function snippet(text: string): string {
  * Returns `{ answer, citations }` — never invents; if nothing matches, says so (echo's "measure, don't assert").
  */
 export function askBrain(question: string, root = repoRoot()): { answer: string; citations: string[] } {
-  const hits = searchBrain(question, 3, root);
+  const hits = rankChunks(question, root).slice(0, 3);
   if (hits.length === 0) {
     return {
       answer: `No brain row matches "${question}". (echo does not invent — query a known anchor like O-04/P-01/S-02 or rephrase.)`,
       citations: [],
     };
   }
-  const top = hits[0];
-  return { answer: `${top.title}\n\n${top.snippet}`, citations: hits.map((h) => h.citation) };
+  const top = hits[0].chunk;
+  // The whole row, not the search snippet: the reason and the escape hatch come after its first lines.
+  const body = top.text.split("\n").slice(1).join("\n").trim();
+  return { answer: `${top.title}\n\n${body}`, citations: hits.map((h) => h.chunk.citation) };
 }

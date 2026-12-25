@@ -12,6 +12,9 @@
 import chalk from "chalk";
 
 function emitGenericCache(pattern: string, runtime: string): string {
+  // The pattern is free text: keep it on one line for the comment, and escape it for the template literal.
+  const label = pattern.replace(/[\r\n\u2028\u2029]+/g, " ");
+  const keyPrefix = label.replace(/[\\`$]/g, "\\$&");
   // Off Node the platform drops loose promises when the response returns, so background work needs waitUntil (P-10).
   const onNode = runtime === "node";
   const ctxParam = onNode ? "" : ", ctx: { waitUntil(p: Promise<unknown>): void }";
@@ -19,13 +22,13 @@ function emitGenericCache(pattern: string, runtime: string): string {
   const secondDelete = onNode
     ? "setTimeout(() => void redis.del(key), 500);"
     : "ctx.waitUntil(new Promise((r) => setTimeout(r, 500)).then(() => redis.del(key)));";
-  return `// echo cache — ${pattern}. SWR + always-TTL+jitter + per-tenant key + delete-don't-update invalidation.
+  return `// echo cache — ${label}. SWR + always-TTL+jitter + per-tenant key + delete-don't-update invalidation.
 import { Redis } from "@upstash/redis";
 const redis = Redis.fromEnv();
 
 // ✅ the ONE key contract — reader + invalidator import the SAME function (O-13/S-06).
 export function cacheKey(tenantId: string, id: string): string {
-  return \`${pattern}:\${tenantId}:\${id}\`; // PER-TENANT — never leak across tenants
+  return \`${keyPrefix}:\${tenantId}:\${id}\`; // PER-TENANT — never leak across tenants
 }
 
 // ✅ always a TTL, and JITTER it — a fixed TTL across keys is a scheduled stampede (O-10/S-09).

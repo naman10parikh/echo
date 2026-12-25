@@ -38,7 +38,7 @@ instrument(program);
 program
   .command("brain")
   .argument("<question>", "natural-language question to ask echo's expertise brain (BM25 over brain/)")
-  .option("-l, --limit <n>", "max hits", (v) => parseInt(v, 10), 5)
+  .option("-l, --limit <n>", "max hits", (v) => Number(v), 5)
   .option("--json", "emit JSON instead of the human table")
   .description("BM25 query over brain/ — the queryable memory layer (cited OPINIONS/PITFALLS/SCENARIOS rows)")
   .action((question: string, opts: { limit: number; json?: boolean }) => {
@@ -63,7 +63,9 @@ program
   .option("--json", "emit JSON instead of the human report")
   .description("scan app/api/** for a source-of-truth Map (BUG, exit!=0) vs ephemeralCache Map (OK) — the turbo seam")
   .action((path: string, opts: { json?: boolean }) => {
-    process.exit(runAudit(path, { json: opts.json }));
+    const code = runAudit(path, { json: opts.json });
+    // A big report fills a pipe: exit only once stdout is flushed, or the rest of the report is lost.
+    process.stdout.write("", () => process.exit(code));
   });
 
 program
@@ -109,7 +111,7 @@ program
   .requiredOption("--algo <a>", "fixed | sliding | token-bucket")
   // Number, not parseInt: parseInt reads "1,000" and "1e3" as 1 and "0.5" as 0, which prices the wrong traffic.
   .requiredOption("--rps <n>", "requests/second", (v) => (v.trim() === "" ? NaN : Number(v)))
-  .option("--regions <n>", "read regions for Global mode", (v) => parseInt(v, 10))
+  .option("--regions <n>", "read regions for Global mode", (v) => (v.trim() === "" ? NaN : Number(v)))
   .option("--analytics", "include the +1 analytics command")
   .option("--json", "emit JSON {cmdsPerReq, monthlyUSD, breakEvenCmdsPerDay}")
   .description("commands/request x cost projection + fixed-instance break-even (O-19, S-16)")

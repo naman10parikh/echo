@@ -66,6 +66,44 @@ function isLocalDeclaration(rawLine: string): boolean {
   return /^[ \t]+/.test(rawLine); // indented → inside a function body → request-local (not module-scope state)
 }
 
+// A connection pool manages its own concurrency (O-01 escape hatch).
+const POOL_RE = /\b(pool|createpool|connectionpool|drizzle|prisma|new\s+Pool)\b/i;
+// A static class field, e.g. `private static hits = new Map()`: one per process, like a module-scope const.
+const STATIC_FIELD_RE =
+  /^\s+(?:(?:public|private|protected|override)\s+)*static\s+(?:(?:override|readonly)\s+)*(#?\w+)\s*(?::.*)?=\s*new\s/;
+// A column-0 declaration whose value goes on over the next, indented lines, e.g. `const cache = wrap(`.
+const OPEN_DECL_RE = /^(?:export\s+)?(?:const|let|var)\s+(\w*).*=.*[({[,=]\s*$/;
+// Signs that the lines between that declaration and the Map open a function or a class, or belong to ephemeralCache.
+const NOT_MODULE_VALUE_RE = /=>|[;`]|\bfunction\b|\bclass\b|\)[^\n]*\{|\)\s*\{|ephemeralCache\s*:[^,]*$/;
+
+/**
+ * The indentation rule has two exceptions: a static class field, and a Map inside a module-scope declaration that
+ * spans lines. Return the name such a Map is known by ("" if it has none), or undefined when it is not one of them.
+ */
+function moduleMemberName(lines: readonly string[], i: number): string | undefined {
+  const strip = (l: string): string => l.replace(STRING_OR_COMMENT_RE, "");
+  const own = strip(lines[i]);
+  const at = own.search(STATE_CTOR_RE);
+  if (at === -1) return undefined;
+
+  const prev = strip(lines[i - 1] ?? "");
+  const field = STATIC_FIELD_RE.exec(/=\s*$/.test(prev) ? prev + own : own);
+  if (field) return field[1];
+
+  let start = i - 1;
+  while (start >= 0 && !/^\S/.test(lines[start])) start--;
+  if (start < 0) return undefined;
+  const first = strip(lines[start]);
+  const decl = OPEN_DECL_RE.exec(first);
+  if (!decl) return undefined;
+  const inner = [...lines.slice(start + 1, i).map(strip), own.slice(0, at)].join("\n");
+  // An `=` inside the value is a default parameter (`seen = new Set()`): made fresh on every call, so local.
+  if (inner.includes("=")) return undefined;
+  const before = `${first}\n${inner}`;
+  if (NOT_MODULE_VALUE_RE.test(before) || POOL_RE.test(before)) return undefined;
+  return /^\s*(\w+)\s*:/.exec(own)?.[1] ?? decl[1];
+}
+
 /**
  * Scan a file's text for source-of-truth Maps. Pure + synchronous + crash-proof: any malformed input simply
  * yields no/partial findings, never throws.
@@ -109,20 +147,24 @@ export function scanText(file: string, text: string): ScanResult {
     // A construction that is NOT ephemeralCache. Decide bug-vs-ok by context.
     // OK signals: it's a DB connection pool (manages its own concurrency, O-01 escape hatch), or it's clearly
     // passed AS ephemeralCache on a nearby line, or it's an in-function local that is not module-scope state.
-    const isPool = /\b(pool|createpool|connectionpool|drizzle|prisma|new\s+Pool)\b/i.test(code);
+    const isPool = POOL_RE.test(code);
     // An indented `new Map()` under a column-0 `const x: T =` is the rest of that module-scope declaration.
     const continuesModuleScope = /^(?:export\s+)?(?:const|let|var)\s.*=\s*$/.test(lines[i - 1] ?? "");
-    const isLocalScope = isLocalDeclaration(raw) && !continuesModuleScope;
+    const member = isLocalDeclaration(raw) && !continuesModuleScope ? moduleMemberName(lines, i) : undefined;
+    const isLocalScope = isLocalDeclaration(raw) && !continuesModuleScope && member === undefined;
     const prevLine = lines[i - 1] ?? "";
     // The limiter may sit many lines from the Map it takes, and a counter may sit right beside the limiter. So match
     // the Map's own NAME (`ephemeralCache: cache`, or the `ephemeralCache` shorthand), never the distance.
     const declLine = /=\s*$/.test(prevLine) ? prevLine : raw;
     const name = /^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)/.exec(declLine)?.[1];
+    // A class or object member is read through its owner (`ephemeralCache: Limiter.deny`), so allow a path before it.
+    const ref = name ?? member;
+    const owner = name === undefined ? "(?:\\w+\\.)*" : "";
     const takesThisMap = (l: string): boolean =>
-      name !== undefined &&
+      Boolean(ref) &&
       !/^\s*(?:\/\/|\/?\*)/.test(l) &&
-      (new RegExp(`\\bephemeralCache\\s*:\\s*${name}\\b`).test(l) ||
-        (name === "ephemeralCache" && /(?:^|[{,])\s*ephemeralCache\s*(?:[,}]|$)/.test(l)));
+      (new RegExp(`\\bephemeralCache\\s*:\\s*${owner}${ref}\\b`).test(l) ||
+        (ref === "ephemeralCache" && /(?:^|[{,])\s*ephemeralCache\s*(?:[,}]|$)/.test(l)));
     const ephemeralNearby = /ephemeralCache\s*:\s*$/.test(prevLine) || lines.some(takesThisMap);
 
     if (isPool) {
