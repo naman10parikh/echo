@@ -26,16 +26,20 @@ export async function singleFlight<T>(key: string, fetchOrigin: () => Promise<T>
   const lockKey = \`lock:\${key}\`;
   const token = randomUUID();
   const ttl = 5 + Math.floor(Math.random() * 2); // jittered lock TTL (O-16)
-  const got = await redis.set(lockKey, token, { nx: true, ex: ttl });
+  const deadline = Date.now() + ttl * 1000;
+  let got = await redis.set(lockKey, token, { nx: true, ex: ttl });
 
-  if (got !== "OK") {
-    // someone else is filling — wait briefly, then serve whatever they wrote (or stale).
+  while (got !== "OK") {
+    // someone else is filling — poll (jittered) for what they write; take the lock over if they let go of it.
     await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
     const after = await cacheGet();
     if (after !== null) return after;
-    return fetchOrigin(); // last resort; the lock holder is slow
+    if (Date.now() >= deadline) return fetchOrigin(); // last resort; the lock holder outlived a whole lock TTL
+    got = await redis.set(lockKey, token, { nx: true, ex: ttl });
   }
   try {
+    const filled = await cacheGet(); // the last holder may have filled it just before we got the lock
+    if (filled !== null) return filled;
     return await fetchOrigin(); // ✅ exactly one instance reaches the origin
   } finally {
     await redis.eval(RELEASE_LUA, [lockKey], [token]); // owner-only release

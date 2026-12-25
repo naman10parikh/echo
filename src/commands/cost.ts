@@ -102,6 +102,13 @@ export function computeCost(input: CostInput): CostResult {
 }
 
 export function runCost(input: CostInput, opts: { json?: boolean } = {}): number {
+  // A value that is not a number has no cost: refuse it rather than print a NaN bill and exit 0.
+  for (const [flag, value] of [["--rps", input.rps], ["--regions", input.regions]] as const) {
+    if (value !== undefined && !Number.isFinite(value)) {
+      process.stderr.write(chalk.red(`echo cost: ${flag} must be a plain number, e.g. 1000 or 0.5\n`));
+      return 1;
+    }
+  }
   const r = computeCost(input);
   // E2/C10: surface echo's domain-native metric into the run log line (commands/request + projected monthly cost).
   recordDomainMetric({ cmdsPerReq: r.cmdsPerReq, monthlyUSD: r.monthlyUSD });

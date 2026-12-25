@@ -47,8 +47,10 @@ const BRAIN_PIN_FACTS = [
 // The brain's self-flagged currency caveats — doc-currency asserts each still carries its honesty marker so echo
 // presents them as "likely/secondhand/re-verify", never as a hard fact (PLAN Risk #3).
 const CURRENCY_CAVEATS = [
-  { file: "brain/GAPS-AND-DISPUTES.md", re: /Fluid[\s-]?Compute[\s\S]{0,400}?(re-verify|secondhand|turbo[\s-]?source|likely)/i, label: "D-F Fluid-Compute re-verify caveat" },
-  { file: "brain/GAPS-AND-DISPUTES.md", re: /(likely|secondhand)/i, label: "G-* secondhand-figures honesty marker" },
+  // Each pattern stops at the next heading: a marker in another section must not vouch for this one.
+  { file: "brain/GAPS-AND-DISPUTES.md", re: /^### D-F\b(?=.*Fluid[\s-]?Compute)(?:(?!^###? )[\s\S])*?(re-verify|secondhand|turbo[\s-]?source|likely)/im, label: "D-F Fluid-Compute re-verify caveat" },
+  { file: "brain/GAPS-AND-DISPUTES.md", re: /^### G-1\b(?:(?!^###? )[\s\S])*?(likely|secondhand)/im, label: "G-1 secondhand-figures honesty marker" },
+  { file: "brain/GAPS-AND-DISPUTES.md", re: /^### G-3\b(?:(?!^###? )[\s\S])*?(likely|secondhand)/im, label: "G-3 secondhand-figures honesty marker" },
 ];
 
 // Model routing (D12/D14): the deferred Claude half runs on Opus, max, named explicitly so model routing is grep-able

@@ -44,16 +44,17 @@ export async function withIdempotency(req: Request, exec: () => Promise<Response
 
   if (claimed !== "OK") {
     // a record exists — either in progress, a replay, or a key reused with a DIFFERENT body.
-    const existing = await redis.get<{ status: string; fp: string; response?: string }>(claimKey);
+    const existing = await redis.get<{ status: string; fp: string; http?: number; response?: string }>(claimKey);
     if (existing && existing.fp !== fp) return new Response("Idempotency-Key reused with different body", { status: 400 });
     if (existing?.status === "INPROGRESS") return new Response("request in progress", { status: 409 });
-    if (existing?.response) return new Response(existing.response, { status: 200 }); // replay → original response
+    // replay → original response, with its original HTTP status (a declined charge must not replay as a 200).
+    if (existing?.status === "DONE") return new Response(existing.response || null, { status: existing.http });
     return new Response("conflict", { status: 409 });
   }
 
   const res = await exec();
   const text = await res.clone().text();
-  await redis.set(claimKey, JSON.stringify({ status: "DONE", fp, response: text }), { ex: TTL });
+  await redis.set(claimKey, JSON.stringify({ status: "DONE", fp, http: res.status, response: text }), { ex: TTL });
   return res;
 }
 // DB backstop (acorn owns the migration): UNIQUE(idempotency_key) — the fail-closed durable floor if Redis is down.`;

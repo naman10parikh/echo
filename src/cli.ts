@@ -107,7 +107,8 @@ program
 program
   .command("cost")
   .requiredOption("--algo <a>", "fixed | sliding | token-bucket")
-  .requiredOption("--rps <n>", "requests/second", (v) => parseInt(v, 10))
+  // Number, not parseInt: parseInt reads "1,000" and "1e3" as 1 and "0.5" as 0, which prices the wrong traffic.
+  .requiredOption("--rps <n>", "requests/second", (v) => (v.trim() === "" ? NaN : Number(v)))
   .option("--regions <n>", "read regions for Global mode", (v) => parseInt(v, 10))
   .option("--analytics", "include the +1 analytics command")
   .option("--json", "emit JSON {cmdsPerReq, monthlyUSD, breakEvenCmdsPerDay}")

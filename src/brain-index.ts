@@ -56,7 +56,8 @@ const INDEXED_FILES = [
 ] as const;
 
 // Section-anchor headers look like: `## O-04 — ...`, `### P-04 🔴 — ...`, `## S-02 🔴 ...`, `## X-1 ...`, `## GT-1 ...`.
-const ANCHOR_RE = /^#{2,4}\s+((?:O|P|S|X|GT)-\d+)\b/;
+// GAPS-AND-DISPUTES.md also has `### G-7 — ...` (unconfirmed) and `### D-A — ...` (disputes, lettered).
+const ANCHOR_RE = /^#{2,4}\s+((?:O|P|S|X|G|GT)-\d+|D-[A-Z])\b/;
 
 const BM25_K1 = 1.5;
 const BM25_B = 0.75;
@@ -157,9 +158,10 @@ export function loadIndex(root = repoRoot()): BrainIndexArtifact {
   return buildIndex(root);
 }
 
-/** The index is stale if any indexed brain file is newer than the index artifact. */
+/** The index is stale if this module (it decides the chunks) or any indexed brain file is newer than the artifact. */
 function isStale(path: string, root: string): boolean {
   const idxMtime = statSync(path).mtimeMs;
+  if (statSync(fileURLToPath(import.meta.url)).mtimeMs > idxMtime) return true;
   const dir = brainDir(root);
   for (const f of INDEXED_FILES) {
     const fp = join(dir, f);
@@ -189,7 +191,6 @@ export function searchBrain(query: string, limit = 5, root = repoRoot()): BrainH
 
   const N = chunks.length;
   const qTokens = tokenize(query);
-  const queryUpper = query.toUpperCase();
 
   const scored = chunks.map((chunk, i) => {
     const toks = docTokens[i];
@@ -207,7 +208,8 @@ export function searchBrain(query: string, limit = 5, root = repoRoot()): BrainH
       score += idf * ((f * (BM25_K1 + 1)) / denom);
     }
     // Direct anchor-ID match boost (so `echo brain "O-04"` returns the O-04 row deterministically).
-    if (chunk.anchor && queryUpper.includes(chunk.anchor)) score += 1000;
+    // Whole token, not substring: "read-after-write" contains "D-A".
+    if (chunk.anchor && qTokens.includes(chunk.anchor.toLowerCase())) score += 1000;
     return { chunk, score };
   });
 
