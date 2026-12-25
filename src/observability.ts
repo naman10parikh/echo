@@ -87,6 +87,7 @@ export function instrument(program: Command): void {
   let tool = "unknown";
   let start = Date.now();
   let armed = false;
+  let crashed = false;
 
   program.hook("preAction", (_thisCommand, actionCommand) => {
     try {
@@ -97,8 +98,12 @@ export function instrument(program: Command): void {
     start = Date.now();
     if (!armed) {
       armed = true;
+      // Observes uncaught errors and unhandled rejections without handling them: Node still prints and exits non-zero.
+      process.on("uncaughtExceptionMonitor", () => {
+        crashed = true;
+      });
       process.on("exit", (code) => {
-        const outcome: RunRecord["outcome"] = code === 0 ? "ok" : "error";
+        const outcome: RunRecord["outcome"] = crashed ? "crash" : code === 0 ? "ok" : "error";
         const rec: RunRecord = {
           ts: new Date().toISOString(),
           model: ECHO_MODEL,

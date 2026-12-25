@@ -80,11 +80,12 @@ export function llmCacheKey(opts: {
 }
 
 export async function cachedLlm(key: string, call: () => Promise<string>) {
-  const hit = await redis.get<string>(key);
-  if (hit !== null && hit !== undefined) return hit;       // HIT
+  // wrapped in { v }: the client JSON-parses every reply, so a bare JSON answer would come back as an object.
+  const hit = await redis.get<{ v: string }>(key);
+  if (hit?.v !== undefined) return hit.v;                  // HIT (an old, unwrapped entry is a MISS)
   const fresh = await call();
   const ttl = 86400 + Math.floor(Math.random() * 3600);    // always-TTL + jitter (safety net, O-10)
-  await redis.set(key, fresh, { ex: ttl });
+  await redis.set(key, { v: fresh }, { ex: ttl });
   return fresh;
 }
 // After a model/template/corpus bump, NO pre-bump response is ever served — the key no longer matches (GT-10).`;

@@ -89,7 +89,7 @@ export default {
 
 export function runExample(runtime: string, opts: { json?: boolean } = {}): number {
   const r = runtime.toLowerCase();
-  const key = r === "cf" || r === "workers" ? "cloudflare" : r === "vercel-edge" || r === "middleware" ? "edge" : r;
+  const key = r === "cf" || r === "workers" || r.startsWith("cloudflare") ? "cloudflare" : r === "vercel-edge" || r === "middleware" ? "edge" : r;
   const ex = EXAMPLES[key] ?? EXAMPLES.edge;
   if (opts.json) {
     process.stdout.write(JSON.stringify({ runtime, note: ex.note, code: ex.code }, null, 2) + "\n");

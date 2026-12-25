@@ -42,7 +42,8 @@ export interface ScanResult {
 // Constructs that hold cross-request state if used as a source of truth.
 //   new Map() / new Set() / new WeakMap() / new LRU*() / new LRUCache() / `= {}` object-literal store
 //   (the optional `<...>` allows a generic type arg, e.g. `new Map<string, number>()`).
-const STATE_CTOR_RE = /\bnew\s+(Map|Set|WeakMap|WeakSet|LRU\w*|LRUCache)\s*(?:<[^>]*>)?\s*\(/;
+//   The type arg may nest, e.g. `new Map<string, Promise<unknown>>()`, so match up to the last `>` before a `(`.
+const STATE_CTOR_RE = /\bnew\s+(Map|Set|WeakMap|WeakSet|LRU\w*|LRUCache)\s*(?:<.*>)?\s*\(/;
 // A bare module-scope object-literal assigned to a const/let that reads like a store/cache/counter.
 const OBJECT_STORE_RE = /\b(?:const|let|var)\s+(\w*(?:cache|counts?|counter|limits?|store|buckets?|sessions?|seen|requests?)\w*)\s*(?::[^=]+)?=\s*\{\s*\}/i;
 // The ONE legit module-scope Map: passed as `ephemeralCache:` (to @upstash/ratelimit). P-02.
@@ -107,7 +108,9 @@ export function scanText(file: string, text: string): ScanResult {
     const isLocalScope = isLocalDeclaration(raw);
     const nextLine = lines[i + 1] ?? "";
     const prevLine = lines[i - 1] ?? "";
-    const ephemeralNearby = EPHEMERAL_RE.test(nextLine) || EPHEMERAL_RE.test(prevLine);
+    // A nearby `ephemeralCache: new Map()` builds its OWN Map, so it says nothing about the one on this line.
+    const takesThisMap = (l: string): boolean => EPHEMERAL_RE.test(l) && !STATE_CTOR_RE.test(l);
+    const ephemeralNearby = takesThisMap(nextLine) || takesThisMap(prevLine);
 
     if (isPool) {
       okMaps.push({
