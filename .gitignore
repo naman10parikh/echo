@@ -1,6 +1,6 @@
 # wikimem
 .wikimem-cache/
-node_modules/
+node_modules
 
 # build output (tsc) + generated BM25 brain-index cache (reproducible: pnpm build && pnpm run brain:index)
 dist/

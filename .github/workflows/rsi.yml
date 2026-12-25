@@ -14,9 +14,9 @@ name: echo RSI (deterministic, $0)
 # isn't built yet it exits 0 (never a red merge surface).
 #
 # The CLAUDE HALF of RSI (the 6 experiments X-1..X-6 writing measured results to
-# brain/ORG_MEMORY.md) is DEFERRED to CLAUDE_CODE_OAUTH_TOKEN (chairman checklist, D8) —
-# its absence is NOT a gap; the deterministic half runs without it. The gate below is
-# present-and-wired so it lights up the moment the secret is set.
+# brain/ORG_MEMORY.md) is NOT wired. workflows/rsi.workflow.js defines the experiments in
+# runExperiments, but nothing calls it, so no step here runs them and no model token is
+# read. Setting CLAUDE_CODE_OAUTH_TOKEN alone changes nothing: a runner must be built first.
 
 on:
   workflow_dispatch:
@@ -33,9 +33,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-    env:
-      # A step's own env is not visible to its if, so the Claude half reads this job-level flag.
-      HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,17 +79,6 @@ jobs:
             rsi-report.txt
             workflows/proposals/
           if-no-files-found: ignore
-
-      # The CLAUDE half (DEFERRED, D8): runs ONLY when CLAUDE_CODE_OAUTH_TOKEN is set.
-      # Until the chairman provisions the token this step is skipped (the deterministic
-      # half above already keeps the workflow green) — present-and-wired, not a miss.
-      - name: Run the Claude RSI half (experiments X-1..X-6, deferred)
-        if: steps.rt.outputs.armed == 'true' && env.HAS_CLAUDE_TOKEN == 'true'
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          echo "CLAUDE_CODE_OAUTH_TOKEN present — running the 6 measured experiments (Claude Code's default model, max effort)."
-          node workflows/rsi.workflow.js --claude-half
 
       - name: Engine guard (not built yet)
         if: steps.rt.outputs.armed == 'false'

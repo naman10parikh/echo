@@ -18,7 +18,7 @@
   },
   "selection": "performance",
   "eval": {
-    "rubric": "eval/golden/run.ts",
+    "rubric": "src/eval/golden/run.ts",
     "gate": "no-regression && all-pass && acceptance-test-green",
     "noSelfGrading": true,
     "levels": {
@@ -38,10 +38,10 @@
     "deterministicHalf": {
       "tokenless": true,
       "checks": [
-        "version-currency: npm view @upstash/ratelimit version vs pinned 2.0.8 -> flag drift to brain/ORG_MEMORY.md",
-        "doc-currency: brain caveats (Fluid-Compute magnitudes D-F, Vercel-KV provisioning G-7) have a fresh re-check date",
+        "version-currency: npm view @upstash/ratelimit version vs pinned 2.0.8 -> write a proposal, which rsi.yml opens as an issue",
+        "doc-currency: brain caveats still carry a marker such as likely, secondhand or re-verify",
         "eval-regression: re-run L1 golden assertions + the acceptance test",
-        "link-check: the brain's cited sources still resolve"
+        "link-check: counts the brain's links and fetches none, so it cannot find a dead link"
       ]
     },
     "experiments": {

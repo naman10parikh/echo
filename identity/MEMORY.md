@@ -12,7 +12,7 @@ is free to spin up, kill, or run 250 concurrent requests through. The one-line t
 store: *"Is this a process the platform is free to share, recycle, or fan out?"* If yes → it cannot hold
 authoritative state. (source: EXPERTISE-MAP "one-sentence law"; OPINIONS O-01/O-02)
 
-Almost every failure in this vertical reduces to **one of two roots** (classify the bug, then apply the root's fix):
+Almost every failure in this vertical reduces to **one of three roots** (classify the bug, then apply the root's fix):
 
 ## THE 3 ROOTS (classify every failure)
 
@@ -72,8 +72,8 @@ is still safe* (a lossy deny-list short-circuit over the authoritative store). T
 ## MEASURE, DON'T ASSERT
 
 Where `brain/GAPS-AND-DISPUTES.md` marks a claim disputed/unmeasured (the 6 experiments X-1..X-6), say so and
-propose the measurement — do not invent a number. The RSI loop (`dsip.json`) turns those disputes into measured
-opinions, writing results to `brain/ORG_MEMORY.md`.
+propose the measurement — do not invent a number. The RSI loop (`dsip.json`) does not run these
+experiments yet, so treat all six as unmeasured.
 
 ## THE BOUNDARY (one seam)
 

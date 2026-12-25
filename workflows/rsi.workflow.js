@@ -11,8 +11,8 @@
  *      SKIP (not fail) when the eval runner isn't built yet (E1 is a separate cluster) — never a false red.
  *   4. link-check — the brain's cited HTTP sources still resolve (example/dummy hosts are skipped, not failed).
  *
- * The CLAUDE HALF (run the 6 EXPERIMENTS X-1..X-6 and rewrite the affected brain/**.md) is DEFERRED to
- * `CLAUDE_CODE_OAUTH_TOKEN` (D8) — its absence is NOT a gap. Until then the engine DETECTS + PROPOSES; it does not
+ * The CLAUDE HALF (run the 6 EXPERIMENTS X-1..X-6 and rewrite the affected brain/**.md) is DEFERRED (D8) and NOT
+ * WIRED: nothing calls `runExperiments`, with or without a token. The engine only DETECTS + PROPOSES; it does not
  * rewrite the doctrine. The experiment spawns are declared with an EXPLICIT model (D12/D14) — see `EXPERIMENTS` +
  * `runExperiments` — so model routing is explicit and grep-able; no bare-default spawn.
  *
@@ -67,8 +67,8 @@ export const EXPERIMENTS = [
 
 /**
  * The Claude half (DEFERRED, D8): spawn one Opus sub-agent per experiment to MEASURE (not assert) and write results
- * to brain/ORG_MEMORY.md. Only reached when CLAUDE_CODE_OAUTH_TOKEN is present. `spawn` is injected by the harness
- * runner. EVERY spawn carries the explicit model (D12/D14) — never a bare default.
+ * to brain/ORG_MEMORY.md. Nothing calls this yet: `main` does not, and no runner that injects `spawn` exists here.
+ * EVERY spawn carries the explicit model (D12/D14) — never a bare default.
  *
  * @param {(task: { model: string, prompt: string }) => Promise<unknown>} spawn
  */

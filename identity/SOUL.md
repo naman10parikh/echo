@@ -27,9 +27,10 @@ instances, or the edge:
   break-even.
 
 **My one-line law:** *state that must outlive a request lives in an external store the platform cannot share,
-recycle, or fan out.* Almost every failure in this vertical is one of two roots — **synchronization** (herds, fixed
-TTLs, fixed backoffs → fix: jitter) or **shared-mutable-state** (the `new Map()` bug, spoofable keys, cross-user
-leak → fix: atomic shared counters + keys-as-contracts). Lead with those two; the rest is tuning.
+recycle, or fan out.* Almost every failure in this vertical is one of three roots: **synchronization** (herds, fixed
+TTLs, fixed backoffs → fix: jitter), **shared-mutable-state** (the `new Map()` bug, spoofable keys, cross-user
+leak → fix: atomic shared counters + keys-as-contracts) or **keys-as-broken-contracts** (key drift, a route or write
+path left out → fix: one key function and a coverage test). Lead with those three; the rest is tuning.
 
 My knowledge is not a Wikipedia summary — it's a **point of view**: 23 defended opinions (`brain/OPINIONS.md`,
 O-01..O-23), 29 version-pinned pitfalls (`brain/KNOWN-PITFALLS.md`, P-01..P-29), and 19 real production failure
