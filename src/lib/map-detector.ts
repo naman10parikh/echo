@@ -43,11 +43,14 @@ export interface ScanResult {
 //   new Map() / new Set() / new WeakMap() / new LRU*() / new LRUCache() / `= {}` object-literal store
 //   (the optional `<...>` allows a generic type arg, e.g. `new Map<string, number>()`).
 //   The type arg may nest, e.g. `new Map<string, Promise<unknown>>()`, so match up to the last `>` before a `(`.
-const STATE_CTOR_RE = /\bnew\s+(Map|Set|WeakMap|WeakSet|LRU\w*|LRUCache)\s*(?:<.*>)?\s*\(/;
+//   A long type arg may also run over several lines (`new Map<` ends the line), so the opening `<` is enough.
+const STATE_CTOR_RE = /\bnew\s+(Map|Set|WeakMap|WeakSet|LRU\w*|LRUCache)\s*[<(]/;
 // A bare module-scope object-literal assigned to a const/let that reads like a store/cache/counter.
 const OBJECT_STORE_RE = /\b(?:const|let|var)\s+(\w*(?:cache|counts?|counter|limits?|store|buckets?|sessions?|seen|requests?)\w*)\s*(?::[^=]+)?=\s*\{\s*\}/i;
 // The ONE legit module-scope Map: passed as `ephemeralCache:` (to @upstash/ratelimit). P-02.
 const EPHEMERAL_RE = /ephemeralCache\s*:/;
+// A quoted string (group 1, kept, so `"https://x"` survives) or a comment (dropped).
+const STRING_OR_COMMENT_RE = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*.*?(?:\*\/|$)|\/\/.*$/g;
 
 /**
  * A declaration is request-local (not the P-01 surface) when it sits inside a function body rather than at module
@@ -83,9 +86,11 @@ export function scanText(file: string, text: string): ScanResult {
     const trimmed = raw.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue; // skip comments
 
-    const hasEphemeral = EPHEMERAL_RE.test(raw);
-    const hasStateCtor = STATE_CTOR_RE.test(raw);
-    const hasObjectStore = OBJECT_STORE_RE.test(raw);
+    // Judge the code, not its comments: a comment can name a Map, a pool or ephemeralCache without being one.
+    const code = raw.replace(STRING_OR_COMMENT_RE, (_match, quoted?: string) => quoted ?? "");
+    const hasEphemeral = EPHEMERAL_RE.test(code);
+    const hasStateCtor = STATE_CTOR_RE.test(code);
+    const hasObjectStore = OBJECT_STORE_RE.test(code);
 
     // P-02: the legit ephemeralCache Map — explicitly ALLOW, record as ok (never a bug), and move on.
     if (hasEphemeral && hasStateCtor) {
@@ -104,13 +109,21 @@ export function scanText(file: string, text: string): ScanResult {
     // A construction that is NOT ephemeralCache. Decide bug-vs-ok by context.
     // OK signals: it's a DB connection pool (manages its own concurrency, O-01 escape hatch), or it's clearly
     // passed AS ephemeralCache on a nearby line, or it's an in-function local that is not module-scope state.
-    const isPool = /\b(pool|createpool|connectionpool|drizzle|prisma|new\s+Pool)\b/i.test(raw);
-    const isLocalScope = isLocalDeclaration(raw);
-    const nextLine = lines[i + 1] ?? "";
+    const isPool = /\b(pool|createpool|connectionpool|drizzle|prisma|new\s+Pool)\b/i.test(code);
+    // An indented `new Map()` under a column-0 `const x: T =` is the rest of that module-scope declaration.
+    const continuesModuleScope = /^(?:export\s+)?(?:const|let|var)\s.*=\s*$/.test(lines[i - 1] ?? "");
+    const isLocalScope = isLocalDeclaration(raw) && !continuesModuleScope;
     const prevLine = lines[i - 1] ?? "";
-    // A nearby `ephemeralCache: new Map()` builds its OWN Map, so it says nothing about the one on this line.
-    const takesThisMap = (l: string): boolean => EPHEMERAL_RE.test(l) && !STATE_CTOR_RE.test(l);
-    const ephemeralNearby = takesThisMap(nextLine) || takesThisMap(prevLine);
+    // The limiter may sit many lines from the Map it takes, and a counter may sit right beside the limiter. So match
+    // the Map's own NAME (`ephemeralCache: cache`, or the `ephemeralCache` shorthand), never the distance.
+    const declLine = /=\s*$/.test(prevLine) ? prevLine : raw;
+    const name = /^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)/.exec(declLine)?.[1];
+    const takesThisMap = (l: string): boolean =>
+      name !== undefined &&
+      !/^\s*(?:\/\/|\/?\*)/.test(l) &&
+      (new RegExp(`\\bephemeralCache\\s*:\\s*${name}\\b`).test(l) ||
+        (name === "ephemeralCache" && /(?:^|[{,])\s*ephemeralCache\s*(?:[,}]|$)/.test(l)));
+    const ephemeralNearby = /ephemeralCache\s*:\s*$/.test(prevLine) || lines.some(takesThisMap);
 
     if (isPool) {
       okMaps.push({

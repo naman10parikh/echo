@@ -11,7 +11,14 @@
  */
 import chalk from "chalk";
 
-function emitGenericCache(pattern: string): string {
+function emitGenericCache(pattern: string, runtime: string): string {
+  // Off Node the platform drops loose promises when the response returns, so background work needs waitUntil (P-10).
+  const onNode = runtime === "node";
+  const ctxParam = onNode ? "" : ", ctx: { waitUntil(p: Promise<unknown>): void }";
+  const refetch = onNode ? "void revalidate(key, fetchFresh);" : "ctx.waitUntil(revalidate(key, fetchFresh));";
+  const secondDelete = onNode
+    ? "setTimeout(() => void redis.del(key), 500);"
+    : "ctx.waitUntil(new Promise((r) => setTimeout(r, 500)).then(() => redis.del(key)));";
   return `// echo cache — ${pattern}. SWR + always-TTL+jitter + per-tenant key + delete-don't-update invalidation.
 import { Redis } from "@upstash/redis";
 const redis = Redis.fromEnv();
@@ -27,13 +34,13 @@ function jitteredTtl(baseSec = 300): number {
 }
 
 // ✅ stale-while-revalidate: serve stale instantly, refetch in the background (TOOL-MATRIX §3).
-export async function readSWR(tenantId: string, id: string, fetchFresh: () => Promise<unknown>) {
+export async function readSWR(tenantId: string, id: string, fetchFresh: () => Promise<unknown>${ctxParam}) {
   const key = cacheKey(tenantId, id);
   const wrapped = await redis.get<{ v: unknown; soft: number }>(key);
   const now = Date.now();
   if (wrapped) {
     if (now < wrapped.soft) return wrapped.v;            // HIT (fresh)
-    void revalidate(key, fetchFresh);                    // STALE → serve stale, refetch in bg
+    ${refetch}                    // STALE → serve stale, refetch in bg
     return wrapped.v;
   }
   return fill(key, fetchFresh);                          // MISS → fill
@@ -50,32 +57,38 @@ async function revalidate(key: string, fetchFresh: () => Promise<unknown>) {
 }
 
 // ✅ invalidate: DELETE (don't update), DB FIRST then DEL, in a finally (O-11/O-12).
-export async function onWrite(tenantId: string, id: string, writeDb: () => Promise<void>) {
+export async function onWrite(tenantId: string, id: string, writeDb: () => Promise<void>${ctxParam}) {
   const key = cacheKey(tenantId, id);
   try { await writeDb(); }
   finally {
     const deleted = await redis.del(key);
     if (deleted === 0) console.warn("[cache] expected DEL returned 0 — prefix drift? (S-06)", key);
-    setTimeout(() => void redis.del(key), 500); // delayed double-delete closes the repopulate race (S-07)
+    ${secondDelete} // delayed double-delete closes the repopulate race (S-07)
   }
 }`;
 }
 
-function emitLlmCache(): string {
+function emitLlmCache(runtime: string): string {
+  // node:crypto is missing on the edge; Web Crypto gives the same hash there, but only async.
+  const onNode = runtime === "node";
+  const hashImport = onNode ? `import { createHash } from "node:crypto";\n` : "";
+  const hash = onNode
+    ? `  const h = createHash("sha256").update(opts.prompt).digest("hex").slice(0, 16);`
+    : `  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(opts.prompt));
+  const h = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);`;
   return `// echo cache llm — VERSION-KEYED on model + prompt-template + RAG-corpus (O-14/S-18). A stale LLM answer
 // has NO error signature; version-keying means old entries simply never match after an upgrade (no DEL sweep).
 import { Redis } from "@upstash/redis";
-import { createHash } from "node:crypto";
-const redis = Redis.fromEnv();
+${hashImport}const redis = Redis.fromEnv();
 
 // ✅ the key includes EVERY external-state version — model, prompt-template, RAG-corpus (O-14).
-export function llmCacheKey(opts: {
+export ${onNode ? "" : "async "}function llmCacheKey(opts: {
   modelVersion: string;        // e.g. "claude-opus-4-8"
   promptTemplateVersion: string;
   ragCorpusVersion: string;
   prompt: string;
-}): string {
-  const h = createHash("sha256").update(opts.prompt).digest("hex").slice(0, 16);
+}): ${onNode ? "string" : "Promise<string>"} {
+${hash}
   return \`llm:\${opts.modelVersion}:\${opts.promptTemplateVersion}:\${opts.ragCorpusVersion}:\${h}\`;
 }
 
@@ -93,7 +106,8 @@ export async function cachedLlm(key: string, call: () => Promise<string>) {
 
 export function runCache(pattern: string, opts: { runtime?: string; json?: boolean } = {}): number {
   const isLlm = pattern.toLowerCase() === "llm";
-  const code = isLlm ? emitLlmCache() : emitGenericCache(pattern);
+  const runtime = opts.runtime ?? "node";
+  const code = isLlm ? emitLlmCache(runtime) : emitGenericCache(pattern, runtime);
   const rationale = isLlm
     ? ["version-key on model+prompt-template+RAG-corpus (O-14/S-18)", "always-TTL+jitter as the safety net (O-10)"]
     : [

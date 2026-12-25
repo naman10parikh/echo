@@ -2,7 +2,7 @@
  * `echo idempotency <endpoint>` — the Stripe pattern (O-21; S-13; GT-7). The INVERSE of rate limiting: fail-CLOSED.
  *
  * Emitted code carries every required property:
- *   - atomic SET NX claim (`SET idemp:{key} INPROGRESS NX EX 86400`) — first wins, concurrent same-key → 409
+ *   - atomic SET NX claim (`SET idemp:{identity}:{key} INPROGRESS NX EX 86400`) — first wins, concurrent same-key → 409
  *   - request-FINGERPRINT check (hash method+path+body) → same key + different body = 400 (key reuse)
  *   - 24h TTL; store the serialized response on success
  *   - FAIL-CLOSED on store error (better reject than double-charge — O-21)
@@ -24,13 +24,15 @@ function fingerprint(method: string, path: string, body: string): string {
   return createHash("sha256").update(\`\${method}:\${path}:\${body}\`).digest("hex");
 }
 
-export async function withIdempotency(req: Request, exec: () => Promise<Response>): Promise<Response> {
+// identity = the authenticated userId / apiKey, never a client-settable header (O-03).
+export async function withIdempotency(req: Request, exec: () => Promise<Response>, identity: string): Promise<Response> {
   const key = req.headers.get("Idempotency-Key");
   if (!key) return new Response("Idempotency-Key required", { status: 400 }); // required on mutating routes
 
   const body = await req.clone().text();
   const fp = fingerprint(req.method, new URL(req.url).pathname, body);
-  const claimKey = \`idemp:\${key}\`;
+  // PER-IDENTITY: the client picks the key, so two users can send the same one. Never replay one user's response to another.
+  const claimKey = \`idemp:\${encodeURIComponent(identity)}:\${key}\`;
 
   let claimed: "OK" | null;
   try {
@@ -54,10 +56,15 @@ export async function withIdempotency(req: Request, exec: () => Promise<Response
 
   const res = await exec();
   const text = await res.clone().text();
-  await redis.set(claimKey, JSON.stringify({ status: "DONE", fp, http: res.status, response: text }), { ex: TTL });
+  try {
+    await redis.set(claimKey, JSON.stringify({ status: "DONE", fp, http: res.status, response: text }), { ex: TTL });
+  } catch {
+    // the work is already done: do not report it as failed. The claim stays, so a retry gets a 409 and never runs twice.
+    console.error("[idempotency] response not stored; retries of this key get a 409 until the claim expires");
+  }
   return res;
 }
-// DB backstop (acorn owns the migration): UNIQUE(idempotency_key) — the fail-closed durable floor if Redis is down.`;
+// DB backstop (acorn owns the migration): UNIQUE(identity, idempotency_key) — the fail-closed durable floor if Redis is down.`;
 }
 
 export function runIdempotency(endpoint: string, opts: { json?: boolean } = {}): number {
