@@ -64,9 +64,13 @@ export function planDesign(endpoint: string): DispatchPlan {
   const steps: DispatchStep[] = [];
 
   const isSecurity = RE.security.test(e);
-  const isMutating = RE.mutating.test(e);
-  const isCacheable = RE.cacheable.test(e);
-  const isExpensive = RE.expensive.test(e);
+  // An explicit "VERB /path" beats the keywords: a GET is never a write, and a PUT/PATCH/DELETE is never a cacheable read.
+  const verb = /^\s*(get|head|put|patch|delete)\s+\//.exec(e)?.[1];
+  const isRead = verb === "get" || verb === "head";
+  const isUpdate = verb !== undefined && !isRead;
+  const isMutating = isUpdate || RE.mutating.test(e);
+  const isCacheable = !isUpdate && RE.cacheable.test(e);
+  const isExpensive = !isUpdate && RE.expensive.test(e);
 
   // 1. Admission control FIRST (O-17). Security endpoints always get a limiter; so do mutating ones (abuse-prone).
   if (isSecurity || isMutating || (!isCacheable && !isExpensive)) {
@@ -82,7 +86,8 @@ export function planDesign(endpoint: string): DispatchPlan {
   }
 
   // 2. Exactly-once for any mutating / payment-class endpoint (O-21 — the inverse of rate limiting, fail-CLOSED).
-  if (isMutating) {
+  // Never on a GET: it is idempotent already, and the emitted code would answer 400 to a read without the header.
+  if (isMutating && !isRead) {
     steps.push({
       tool: "idempotency",
       arg: endpoint,

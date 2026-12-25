@@ -219,9 +219,10 @@ function inline(s) {
 /* ───────────────────────────── Router ───────────────────────────── */
 const VIEWS = { brain: viewBrain, runs: viewRuns, evals: viewEvals, ask: viewAsk };
 function show(view) {
+  // Setting the hash fires hashchange, which calls show again: render there, once, not here as well.
+  if (location.hash !== `#${view}`) { location.hash = view; return; }
   [...nav.querySelectorAll("button")].forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   (VIEWS[view] || viewBrain)();
-  if (location.hash !== `#${view}`) location.hash = view;
 }
 nav.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
 window.addEventListener("hashchange", () => { const v = location.hash.replace("#", ""); if (VIEWS[v]) show(v); });

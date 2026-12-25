@@ -231,6 +231,23 @@ function captureJson(run: () => number): unknown {
   }
 }
 
+/**
+ * Check a call against the tool's own `inputSchema`. The low-level `Server` does not, and `str`/`num` would turn a
+ * missing or wrongly typed value into "" or 0: one shared key for every user, or a $0 bill.
+ */
+function checkArgs(tool: EchoTool, args: Record<string, unknown>): void {
+  for (const name of tool.inputSchema.required ?? []) {
+    if (args[name] === undefined || args[name] === null) throw new Error(`missing required argument: ${name}`);
+  }
+  for (const [name, schema] of Object.entries(tool.inputSchema.properties)) {
+    const want = (schema as { type: string }).type; // string | number | boolean, the same words `typeof` uses
+    const got = args[name];
+    if (got !== undefined && got !== null && typeof got !== want) {
+      throw new Error(`argument ${name} must be a ${want}, got a ${typeof got}`);
+    }
+  }
+}
+
 /** Build the echo MCP server (exported for the contract test, which drives it in-process over an in-memory pair). */
 export function createEchoServer(): Server {
   const server = new Server(
@@ -251,7 +268,9 @@ export function createEchoServer(): Server {
       };
     }
     try {
-      const result = tool.handler((req.params.arguments ?? {}) as Record<string, unknown>);
+      const args = (req.params.arguments ?? {}) as Record<string, unknown>;
+      checkArgs(tool, args);
+      const result = tool.handler(args);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (err) {
       // Never leak a secret; surface a bounded error string (the energy Result / no-silent-failure law).

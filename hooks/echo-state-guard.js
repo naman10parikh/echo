@@ -26,6 +26,7 @@
  * + the CI acceptance test are the authoritative gate; this hook is the early warning.
  */
 
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, isAbsolute } from "node:path";
 
@@ -82,6 +83,29 @@ async function loadScanText() {
   return null; // stale/missing build and no type-stripping Node → fail-open (don't block a dev over our build state)
 }
 
+/**
+ * An Edit may start or stop in the middle of a line, which hides the indentation the detector judges scope by.
+ * Return the whole lines as the file will read after the edit, for every place old_string appears. If the file or
+ * old_string cannot be found, return new_string alone.
+ */
+function editedLines(filePath, oldString, newString) {
+  if (typeof oldString !== "string" || oldString === "") return newString;
+  let file;
+  try {
+    file = readFileSync(filePath, "utf8");
+  } catch {
+    return newString; // unreadable file → judge the snippet as given
+  }
+  const regions = [];
+  for (let at = file.indexOf(oldString); at !== -1; at = file.indexOf(oldString, at + oldString.length)) {
+    const end = at + oldString.length;
+    const lineStart = at === 0 ? 0 : file.lastIndexOf("\n", at - 1) + 1;
+    const lineEnd = file.indexOf("\n", end);
+    regions.push(file.slice(lineStart, at) + newString + file.slice(end, lineEnd === -1 ? file.length : lineEnd));
+  }
+  return regions.length > 0 ? regions.join("\n") : newString;
+}
+
 async function main() {
   const raw = await readStdin();
 
@@ -112,6 +136,10 @@ async function main() {
   let result;
   try {
     result = scanText(filePath || "edit", text);
+    // A snippet can lose its first line's indentation: confirm the finding on the whole lines before blocking.
+    if (toolName === "Edit" && result?.bugs?.length > 0) {
+      result = scanText(filePath, editedLines(filePath, input.old_string, text));
+    }
   } catch {
     return allow(); // detector should never throw, but if it does, don't block the dev
   }

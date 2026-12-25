@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,7 +32,8 @@ function run(...args: string[]): { status: number | null; last: { tool: string; 
 
 describe("run log outcome", () => {
   it("logs a thrown command as crash and keeps the non-zero exit", () => {
-    // The copy has no brain/ directory, so writing the index throws.
+    // A folder where a brain file should be: reading it throws, and nothing catches that.
+    mkdirSync(join(root, "brain", "OPINIONS.md"), { recursive: true });
     const { status, last } = run("brain", "fail-open");
     expect(status).toBe(1);
     expect(last).toMatchObject({ tool: "brain", outcome: "crash" });

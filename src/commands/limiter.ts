@@ -51,7 +51,8 @@ function planFor(kind: string): LimiterPlan {
 }
 
 function redisInit(runtime: Runtime): string {
-  // Redis.fromEnv() resolves the correct platform build automatically (P-13 asserts the env first).
+  // The default build reads process.env, which a Worker may not have: there, use the Cloudflare build and the Worker's env.
+  if (runtime === "cf") return `const redis = Redis.fromEnv(env); // UPSTASH_REDIS_REST_URL/_TOKEN as Worker secrets (P-13)`;
   return `const redis = Redis.fromEnv(); // asserts UPSTASH_REDIS_REST_URL/_TOKEN at boot (run \`echo doctor\`, P-13)`;
 }
 
@@ -80,7 +81,7 @@ function emitCode(kind: string, runtime: Runtime, plan: LimiterPlan): string {
 
   return `// echo limiter — ${kind} (${runtime}). Atomic+shared, identity-keyed, ${plan.failMode === "closed" ? "fail-CLOSED" : "fail-OPEN"}, +concurrency cap.
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+${runtime === "cf" ? `import { Redis } from "@upstash/redis/cloudflare";\nimport { env } from "cloudflare:workers";` : `import { Redis } from "@upstash/redis";`}
 
 ${redisInit(runtime)}
 

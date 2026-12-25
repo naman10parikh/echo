@@ -57,7 +57,8 @@ const INDEXED_FILES = [
 
 // Section-anchor headers look like: `## O-04 — ...`, `### P-04 🔴 — ...`, `## S-02 🔴 ...`, `## X-1 ...`, `## GT-1 ...`.
 // GAPS-AND-DISPUTES.md also has `### G-7 — ...` (unconfirmed) and `### D-A — ...` (disputes, lettered).
-const ANCHOR_RE = /^#{2,4}\s+((?:O|P|S|X|G|GT)-\d+|D-[A-Z])\b/;
+// EXPERTISE-MAP.md has `## JOB 1 — ...` and TOOL-MATRIX.md has `## §1 — ...`.
+const ANCHOR_RE = /^#{2,4}\s+((?:O|P|S|X|G|GT)-\d+|D-[A-Z]|JOB \d+|§\d+)\b/;
 
 const BM25_K1 = 1.5;
 const BM25_B = 0.75;
@@ -155,7 +156,13 @@ export function loadIndex(root = repoRoot()): BrainIndexArtifact {
       // fall through to rebuild on any parse/shape error
     }
   }
-  return buildIndex(root);
+  try {
+    return buildIndex(root);
+  } catch {
+    // The saved index is only a cache: when brain/ is not writable, answer from the rows in memory.
+    const chunks = loadChunks(root);
+    return { builtAt: new Date().toISOString(), chunkCount: chunks.length, chunks };
+  }
 }
 
 /** The index is stale if this module (it decides the chunks) or any indexed brain file is newer than the artifact. */
