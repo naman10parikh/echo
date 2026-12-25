@@ -77,7 +77,9 @@ const TOOLS: EchoTool[] = [
         bugs?: unknown[];
         okMaps?: unknown[];
       };
-      const bugs = Array.isArray(res.bugs) ? res.bugs : [];
+      // A path that cannot be read prints no JSON. Say so: an empty bug list would read as a clean result.
+      if (!Array.isArray(res.bugs)) throw new Error(`cannot audit path: ${str(args.path)}`);
+      const bugs = res.bugs;
       return { path: str(args.path), bugs, okMaps: Array.isArray(res.okMaps) ? res.okMaps : [], bugCount: bugs.length };
     },
   },

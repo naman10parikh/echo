@@ -14,8 +14,7 @@ correctness · stampede & retry-storm defense · the serverless-state bill.** ec
 *correct, tested, costed* limiter/cache.
 
 **echo's one-line law:** *state that must outlive a request lives in an external store the platform cannot share,
-recycle, or fan out.* Almost every failure here is **synchronization** (fix: jitter) or **shared-mutable-state**
-(fix: atomic shared counters + keys-as-contracts).
+recycle, or fan out.* Almost every failure here comes from one of the three roots below.
 
 Call echo **before you store any cross-request state on serverless.**
 
@@ -32,8 +31,9 @@ Call echo **before you store any cross-request state on serverless.**
 
 The brain marks some claims disputed/unmeasured (`brain/GAPS-AND-DISPUTES.md`, the 6 experiments **X-1..X-6**). On
 those: **say "disputed/unmeasured" and propose the measurement — never invent a number.** The RSI loop (`dsip.json`
-+ `.github/workflows/echo-rsi.yml`) re-verifies brain currency and, when `CLAUDE_CODE_OAUTH_TOKEN` is set, runs the
-6 experiments and writes measured results back to `brain/ORG_MEMORY.md` (echo dogfooding its own stance).
++ `.github/workflows/rsi.yml`) checks the version pin and the brain's caveats, re-runs the evals, and proposes changes
+in an issue. It never edits the brain. The 6 experiments are defined but nothing runs them yet, so treat X-1..X-6 as
+unmeasured.
 
 ## The boundary (the one seam with turbo)
 
@@ -51,6 +51,8 @@ Run from a clone with `node dist/cli.js <command>`, or straight from GitHub with
 own built-in `echo` before any `echo` on the PATH, so `npx ... echo --help` would just print `--help`.
 ```
 echo --help | --version                  # usage; exits 0
+echo design "<endpoint>" [--json]        # start here: picks the right sub-tools for an endpoint and chains them;
+                                          #   --json prints only the plan, not the code
 echo audit <path>                         # scan app/api/** for the new Map() anti-pattern (P-01) — reports a
                                           #   source-of-truth Map (BUG, exit≠0) vs ephemeralCache Map (OK, P-02)
 echo limiter <endpoint-kind>              # emit a correct limiter: store+algo+identity-key+atomic+concurrency-cap+fail-mode
@@ -68,19 +70,25 @@ echo example --runtime <r>                # print the runtime-correct upstash/ra
 ### MCP server (agent-callable) — stdio, registered in `.mcp.json`
 ```
 echo_audit_state        { path }                            -> { bugs:[{file,line,kind}], okMaps:[...] }
-echo_design_limiter     { endpointKind, runtime?, failMode? }-> { code, store, algorithm, key, failMode, rationale[] }
-echo_design_cache       { pattern, tenantScoped?, ttlSec? }  -> { code, strategy, key, ttlJittered, rationale[] }
+echo_design_limiter     { endpointKind, runtime? }           -> { code, store, algorithm, key, failMode, rationale[] }
+echo_design_cache       { pattern, runtime? }                -> { pattern, runtime, code, rationale[] }
 echo_design_idempotency { endpoint }                         -> { code, ttlSec:86400, failMode:"closed", dbBackstop:true }
 echo_design_stampede    { keyCost }                          -> { code, strategy }
 echo_cost               { algorithm, rps, regions?, analytics? } -> { cmdsPerReq, monthlyUSD, breakEvenCmdsPerDay }
 echo_key                { entity, id }                       -> { key }
 echo_recommend_store    { runtime }                          -> { store, why, refusals }
 echo_ask                { question }                         -> { answer, citations:["brain/OPINIONS.md#O-04"] }
-echo_doctor             {}                                   -> { envOK, missing, reachable }
+echo_doctor             {}                                   -> { envOK, missing, present, optionalPresent }   # checks env vars only, not the network
 ```
+`echo_design_limiter` picks the fail mode from keywords in `endpointKind`. It fails closed only when the text contains
+`login`, `auth`, `signin`, `sign-in`, `signup`, `password`, `payment`, `checkout`, `otp`, `verify`, `token` or `reset`.
+Anything else, such as `refund`, fails open. Check `failMode` in the result. `echo design` is a CLI command, not an MCP
+tool. Its routing has its own word list; `test/dispatch.test.ts` checks that every word it calls fail-CLOSED gets a
+limiter that fails closed.
+
 Start it over stdio, straight from GitHub, in any MCP client: `npx -y -p github:naman10parikh/echo echo-mcp`. The
 root `.mcp.json` does exactly this, with `context7` kept alongside (the docs MCP — the staleness antidote). The
-maintainer's set (the local build, github, memory, obsidian) is in `.mcp.dev.json`; env values are `${VAR}` refs
+maintainer's set (the local build, github, obsidian) is in `.mcp.dev.json`; env values are `${VAR}` refs
 only — no live keys.
 
 ### Skills (the taste, operationalized) — `skills/*/SKILL.md`
@@ -88,7 +96,7 @@ only — no live keys.
 `echo-stampede-herd` · `echo-cost-and-migrate`. Each encodes a named OPINIONS/PITFALLS cluster.
 
 ### Sub-agent personas — `.claude/agents/echo-*.md`
-`echo-limiter-reviewer` (reviews a diff against the P-01..P-29 limiter pitfalls) · `echo-invalidation-auditor`
+`echo-limiter-reviewer` (reviews a diff against the limiter pitfalls, P-01..P-16 and P-29) · `echo-invalidation-auditor`
 (scoped to cache-staleness: `DEL→0`, no-TTL, forgotten-path, dual-write race).
 
 ## The brain (echo's knowledge map)
@@ -97,6 +105,26 @@ only — no live keys.
 `brain/KNOWN-PITFALLS.md` (P-01..P-29, version-pinned, with detection columns) · `brain/BATTLE-TESTED-SCENARIOS.md`
 (S-01..S-19, real production failures) · `brain/GAPS-AND-DISPUTES.md` (the 6 experiments X-1..X-6, what's unmeasured)
 · `brain/TOOL-MATRIX.md` (the default-stack one-screen + secrets). Query it: `echo brain "<question>"` / `echo_ask`.
+
+## Develop and test
+
+```bash
+pnpm install && pnpm build             # tsc → dist/ (dist/ is not committed; `prepare` builds it on a git install)
+pnpm build && pnpm test                # vitest: unit, contract and acceptance tests. Build first: tests import dist/
+pnpm run test:acceptance:limiter       # admitted == limit under a concurrent burst (in-proc; SRH in CI)
+pnpm run test:acceptance:cache         # miss→fill, hit, stale-served + background refetch, jittered TTL
+pnpm eval                              # the Hamel L1/L2/L3 golden pyramid (8 🔴 tasks block CI). Runs from dist/ too
+pnpm test:e2e                          # the local cockpit page over HTTP. Not part of pnpm test, and CI does not run it
+node workflows/rsi.workflow.js         # the deterministic improvement loop: drift proposals, never an edit
+```
+
+**Done means** `pnpm build && pnpm test && pnpm eval` exits 0, and any change to emitted code has a test that runs that
+code. The evals only match patterns in the emitted text. The tests in `test/acceptance/` run the library or a copy of
+the logic, so they still pass when an emitter in `src/commands/` breaks. With no `UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN`, the limiter acceptance test uses an in-process stand-in, not the real library.
+
+CI runs the build, the tests, the acceptance tests against a booted Redis + SRH pair, and the eval pyramid on every
+push to main and every pull request. `pnpm eval` fails when a 🔴 task fails, when a corpus is below both F1 0.8 and kappa 0.6, or when there are under 50 calibration rows. A lower score above those bars still passes. Write a lesson in the file that owns its topic, or else as a rule in `memory/LEARNINGS.md`.
 
 ## What echo REFUSES (the NOT-list)
 
@@ -118,21 +146,16 @@ only — no live keys.
 3. A rate limiter / per-request counter on **Cloudflare Workers KV** — eventually consistent (up to 60s) + 1
    write/sec/key → silently fails open (O-20/P-16).
 
-## Develop and test
-
-```bash
-pnpm install && pnpm build             # tsc → dist/ (dist/ is not committed; `prepare` builds it on a git install)
-pnpm test                              # vitest: unit, contract and acceptance tests
-pnpm run test:acceptance:limiter       # admitted == limit under a concurrent burst (in-proc; SRH in CI)
-pnpm run test:acceptance:cache         # miss→fill, hit, stale-served + background refetch, jittered TTL
-pnpm eval                              # the Hamel L1/L2/L3 golden pyramid (8 🔴 tasks block CI)
-node workflows/rsi.workflow.js         # the deterministic improvement loop: drift proposals, never an edit
-```
-
-CI runs the build, the tests, the acceptance tests against a booted Redis + SRH pair, and the eval pyramid on every
-push to main and every pull request. A change that lowers an eval score does not merge. Lessons become rules in `memory/LEARNINGS.md`.
-
 ## Commit convention
 
 `feat(skill):` · `feat(employee):` · `feat(company):` — so git snap-back works at all 3 granularities. Named-file
-commits only; never `git add -A`; never commit `.env`.
+commits only; never `git add -A` or `git add .`; never commit `.env`. Use `fix:` or `fix(<area>):` for a bug fix and `docs:` for docs. Never push
+without an explicit instruction.
+
+## Where the harness is
+
+`.claude/` holds the harness for working in this repo: `rules/core.md` (loaded in every chat), rules that load only
+for matching files, `skills/`, `agents/`, `hooks/` and `settings.json`. The root `skills/` and `hooks/` are what echo
+ships.
+
+Smaller models: set `claudeMdExcludes` to `[]` in .claude/settings.json to load .claude/rules/steps/.

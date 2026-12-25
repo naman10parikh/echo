@@ -74,7 +74,7 @@ on a `new Map()` counter; it runs locally at no cost with no credentials.
 - [brain/EXPERTISE-MAP.md](brain/EXPERTISE-MAP.md): the topic graph of the rate-limit and cache domain.
 - [brain/GAPS-AND-DISPUTES.md](brain/GAPS-AND-DISPUTES.md): the open disputes and the six unmeasured experiments.
 - [brain/TOOL-MATRIX.md](brain/TOOL-MATRIX.md): the store and library decision matrix and the one-screen default stack.
-- [dsip.json](dsip.json): the self-improvement contract; the deterministic half runs in CI, the Claude half waits on `CLAUDE_CODE_OAUTH_TOKEN`.
+- [dsip.json](dsip.json): the self-improvement contract; the deterministic half runs on a daily schedule; the Claude half (the six experiments) is defined, but nothing runs it yet.
 - [memory/LEARNINGS.md](memory/LEARNINGS.md): lessons turned into rules.
 
 ## Optional

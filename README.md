@@ -96,7 +96,7 @@ node dist/cli.js limiter login                              # Upstash Redis, sli
 node dist/cli.js store --runtime cf                         # a Durable Object; refuses Workers KV as a counter
 node dist/cli.js cost --algo sliding --rps 50               # 4 commands per request, $1,036.8 a month, the break-even
 node dist/cli.js brain "fail-open"                          # BM25 over the brain → OPINIONS.md#O-04
-pnpm test && pnpm eval                                      # 26 tests; 8/8 CI-blocking golden tasks, both corpora calibrated
+pnpm test && pnpm eval                                      # all tests pass; 8/8 CI-blocking golden tasks, both corpora calibrated
 ```
 
 Everything above runs offline at no cost. Only `echo doctor` and the live-Upstash CI job need `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
@@ -117,6 +117,7 @@ Inside a clone, call it as `node dist/cli.js`; from npx, call it as `echo-cli` (
 
 ```
 echo --help | --version                  # usage; exits 0
+echo design "<endpoint>" [--json]        # start here: picks the right sub-tools for an endpoint and chains them
 echo audit <path>                         # scan app/api/** for the new Map() anti-pattern (P-01) — the turbo seam echo OWNS;
                                           #   reports source-of-truth Maps (BUG) vs ephemeralCache Maps (OK, P-02); exit≠0 if a BUG found
 echo limiter <endpoint-kind>              # emit a correct limiter: store + algo + identity-key + fail-mode from the OPINIONS

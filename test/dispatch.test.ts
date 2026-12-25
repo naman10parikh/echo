@@ -16,6 +16,7 @@
 import { describe, it, expect } from "vitest";
 import { planDesign, runDesign } from "../dist/dispatch.js";
 import type { DispatchPlan, SubTool } from "../dist/dispatch.js";
+import { runLimiter } from "../dist/commands/limiter.js";
 
 /** Helper: the ordered list of sub-tool names a plan routes to. */
 const tools = (p: DispatchPlan): SubTool[] => p.steps.map((s) => s.tool);
@@ -65,6 +66,38 @@ describe("dispatch routing — planDesign", () => {
     for (const step of plan.steps) {
       expect(step.reason).toMatch(/O-\d|S-\d/); // each routing decision cites a brain opinion/scenario
     }
+  });
+});
+
+describe("dispatch and limiter agree on the fail mode (O-04)", () => {
+  /** The fail mode of the limiter that `runLimiter` really emits for an endpoint. */
+  const emittedFailMode = (endpoint: string): string => {
+    const chunks: string[] = [];
+    const origOut = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((c: string | Uint8Array): boolean => {
+      chunks.push(typeof c === "string" ? c : Buffer.from(c).toString("utf8"));
+      return true;
+    }) as unknown as typeof process.stdout.write;
+    try {
+      runLimiter(endpoint, { json: true });
+    } finally {
+      process.stdout.write = origOut;
+    }
+    return (JSON.parse(chunks.join("")) as { failMode: string }).failMode;
+  };
+
+  // Every word in RE.security (src/dispatch.ts).
+  const securityWords = [
+    "login", "auth", "signin", "sign-in", "password", "otp", "verify", "token", "payment", "checkout", "reset",
+  ];
+  it.each(securityWords)("'%s': the plan says fail-CLOSED and the emitted limiter is fail-closed", (word) => {
+    const step = planDesign(word).steps.find((s) => s.tool === "limiter");
+    expect(step?.reason).toContain("fail-CLOSED");
+    expect(emittedFailMode(step?.arg ?? "")).toBe("closed");
+  });
+
+  it("a product endpoint still fails open", () => {
+    expect(emittedFailMode("public")).toBe("open");
   });
 });
 

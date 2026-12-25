@@ -26,7 +26,8 @@ interface LimiterPlan {
 /** Endpoint kind → the limiter's consistency/security decisions (per-endpoint, O-04/O-07). */
 function planFor(kind: string): LimiterPlan {
   const k = kind.toLowerCase();
-  const security = /login|auth|signin|signup|password|payment|checkout|otp|verify|token/.test(k);
+  // Must cover every word in RE.security (src/dispatch.ts), or `echo design` promises fail-CLOSED and prints fail-OPEN.
+  const security = /login|auth|signin|sign-in|signup|password|payment|checkout|otp|verify|token|reset/.test(k);
   const bursty = /api|batch|bulk|webhook|ingest/.test(k) && !security;
   return {
     algorithm: security ? "slidingWindow" : bursty ? "tokenBucket" : "slidingWindow",
@@ -63,6 +64,8 @@ function emitCode(kind: string, runtime: Runtime, plan: LimiterPlan): string {
   } catch {
     return new Response("rate limit unavailable", { status: 503 }); // DENY on store failure
   }
+  // a timeout does not throw: the library returns success:true with reason "timeout" (P-11).
+  if (decision.reason === "timeout") return new Response("rate limit unavailable", { status: 503 });
   if (!decision.success) return new Response("Too Many Requests", { status: 429 });`
     : `  // fail-OPEN: a product API tolerates a Redis blip (do not 429 a paying user — O-04).
   const decision = await ratelimit.limit(identity).catch(() => ({ success: true, pending: Promise.resolve() }));
@@ -83,7 +86,7 @@ ${redisInit(runtime)}
 
 const ratelimit = new Ratelimit({
   redis,
-  limiter: Ratelimit.${plan.algorithm}(${plan.security ? "5" : "20"}, "60 s"), // atomic Lua decision (O-06)
+  limiter: Ratelimit.${plan.algorithm}(${plan.security ? "5" : "20"}, "60 s"${plan.algorithm === "tokenBucket" ? ", 20" : ""}), // atomic Lua decision (O-06)
   ephemeralCache: new Map(), // the ONE legit module-scope Map: a lossy deny-list over Redis (P-02)
   analytics: true,
 ${timeout}

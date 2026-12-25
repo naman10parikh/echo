@@ -30,7 +30,8 @@ decides **consistency model + fail-mode + key + atomicity** first. The algorithm
 2. **Decide fail-OPEN vs fail-CLOSED, explicitly (O-04 / P-11).** `@upstash/ratelimit`'s `timeout` (default 5s) makes
    the limiter pass *regardless of the limit* when Redis is slow — correct for a **product API** (don't 429 a paying
    user on a blip), a **brute-force door** on **login/payment**. Availability-critical → fail-open; abuse/
-   correctness-critical → **fail-closed** (low timeout, treat a thrown error as DENY). Never pick without naming which.
+   correctness-critical → **fail-closed** (low timeout; DENY on a thrown error and also when the
+   result has `reason === "timeout"`, because a timeout does not throw: it returns `success: true`). Never pick without naming which.
 3. **The decision must be ATOMIC (O-06 / P-05).** Two round trips (`incr`, then a separate read/compare) is a TOCTOU
    bypass — concurrent requests all decide "under limit" before the increments settle. Use one Lua op / an atomic
    token decrement (`@upstash/ratelimit` does this). Non-negotiable for any shared counter.

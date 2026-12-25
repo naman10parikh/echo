@@ -66,7 +66,7 @@ Then run `pnpm build && pnpm test && pnpm eval`. CI in [.github/workflows/echo-c
 ## Questions
 
 **Does it need an API key or cost money?**
-The command line, the MCP server, the tests and the evals need no key and cost nothing. `echo doctor` only reports whether `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, never their values. If `ANTHROPIC_API_KEY` is set, `pnpm eval` also asks a Claude model to grade the trajectory tasks, which costs API credit. The code Echo writes for your app uses Upstash Redis, which bills per command. `echo cost` estimates that bill.
+The command line, the MCP server, the tests and the evals need no key and cost nothing. `echo doctor` only reports whether `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, never their values. If `ANTHROPIC_API_KEY` and `ECHO_JUDGE_MODEL` are both set, `pnpm eval` also asks a Claude model to grade the trajectory tasks, which costs API credit. The code Echo writes for your app uses Upstash Redis, which bills per command. `echo cost` estimates that bill.
 
 **Does any data leave the machine?**
 Not from the command line or the MCP server, which work offline. With `ANTHROPIC_API_KEY` and `ECHO_JUDGE_MODEL` set, the eval sends Echo's own answers, up to 4,000 characters each, to the Anthropic API, for the model you named to judge. The daily loop runs `npm view` to read the latest library version. Its link check lists the brain's links and fetches none. The local page from `pnpm cockpit` listens on 127.0.0.1 only.

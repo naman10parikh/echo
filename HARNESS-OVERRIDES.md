@@ -60,7 +60,7 @@
 - **✅ =** `.claude/agents/` flat (NO `agents/agents/` nest); ≥2 real echo personas with distinct scopes —
   `echo-limiter-reviewer` (reviews a diff against the P-01..P-29 limiter pitfalls) + `echo-invalidation-auditor`
   (scoped to cache-staleness: `DEL→0`, no-TTL, forgotten-path, dual-write race); each with an explicit `model` and a
-  system prompt referencing `brain/`. The inherited generic personas (architect, code-reviewer, …) do **not** count
+  system prompt referencing `brain/`. The shared generic personas (`performance-analyzer`, `security-reviewer`) do **not** count
   toward echo's 2 — they must be echo-domain-scoped. Evidence: `ls .claude/agents/echo-*.md` ≥2.
 
 ### 7. MCPs — **OVERRIDE (own server, not the 4-stub template)**
@@ -74,7 +74,7 @@
 ### 8. Dispatch (+ cron) — **OVERRIDE**
 - **✅ =** an internal routing loop tested (a multi-step `echo design` flow assigns the right sub-tool) **AND** an
   **enabled** (uncommented) GH Actions `schedule:` running the deterministic RSI half (currency re-verify +
-  eval-regression) — not just written, *enabled*. No `tmux select-pane`. Evidence: `.github/workflows/echo-rsi.yml`
+  eval-regression) — not just written, *enabled*. No `tmux select-pane`. Evidence: `.github/workflows/rsi.yml`
   has an uncommented `schedule:`; a `workflow_dispatch` run is green (run-id).
 
 ### 9. Evals (+ tests) — **OVERRIDE (the golden tasks ARE the scenarios)**
@@ -101,7 +101,7 @@
 
 ### Cross-cutting · RSI / open-endedness — **OVERRIDE**
 - **✅ (≥ L1, the ship minimum) =** `dsip.json` (domains: currency / eval-regression / experiments; per §11-PLAN) +
-  `rsi.yml`→`rsi-reusable.yml` + `workflows/rsi.workflow.js`; `darwin-check dsip.json` reports **≥ L1** (evals gate
+  `.github/workflows/rsi.yml` + `workflows/rsi.workflow.js`; `darwin-check dsip.json` reports **≥ L1** (evals gate
   merges — the acceptance test + 🔴 golden tasks red-block CI); the **deterministic $0 half runs** (version-currency
   + doc-currency + eval-regression + link-check), tokenless (D8). **L2** = the nightly loop runs + writes diffs.
   The Claude half (the 6 EXPERIMENTS X-1..X-6 writing results to `brain/ORG_MEMORY.md`) is **deferred to
@@ -110,8 +110,7 @@
   diff/log; `grep CLAUDE_CODE_OAUTH_TOKEN` finds the deferred Claude-half gate.
 
 ### Cross-cutting · Model routing — **OVERRIDE (per D12/D14)**
-- **✅ =** `scripts/budget-manager.sh` present; under D12/D14 every echo node = `claude-opus-4-8[1m]` max effort;
-  echo's own sub-agents + any workflow `agent()` calls carry an **explicit** `model` (no bare-default spawn).
+- **✅ =** under D12/D14 every echo node = the latest Opus (the alias `opus`, never a model ID) at max effort; echo's own sub-agents + any workflow `agent()` calls carry an **explicit** `model` (no bare-default spawn).
   Evidence: `grep -rn "model" .claude/agents/echo-*.md workflows/*.js` shows explicit model on every spawn.
 
 ---

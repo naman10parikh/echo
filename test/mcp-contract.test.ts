@@ -76,6 +76,13 @@ describe("echo MCP server — contract", () => {
     ) as { bugCount: number; okMaps: unknown[] };
     expect(ok.bugCount).toBe(0);
     expect(ok.okMaps.length).toBeGreaterThan(0);
+
+    // A path that does not exist is an error, not a clean result.
+    const missing = await client.callTool({
+      name: "echo_audit_state",
+      arguments: { path: "eval/fixtures/does-not-exist/" },
+    });
+    expect(missing.isError).toBe(true);
   });
 
   it("echo_design_limiter → sliding-window, identity-keyed, fail-CLOSED for login", async () => {
@@ -88,6 +95,35 @@ describe("echo MCP server — contract", () => {
     expect(r.code).toMatch(/@upstash\/ratelimit/);
     // The code must NOT key on a spoofable header (O-03/S-02).
     expect(r.code).not.toMatch(/x-forwarded-for.*key|key.*x-forwarded-for/i);
+  });
+
+  it("echo_design_limiter: a token bucket gets all three arguments (rate, interval, max tokens)", async () => {
+    const r = parseToolResult(
+      await client.callTool({ name: "echo_design_limiter", arguments: { endpointKind: "api", runtime: "node" } }),
+    ) as { code: string };
+    expect(r.code).toMatch(/tokenBucket\(\d+, "60 s", \d+\)/);
+  });
+
+  it("echo_design_limiter: the emitted login code denies when the library reports a timeout (P-11)", async () => {
+    const r = parseToolResult(
+      await client.callTool({ name: "echo_design_limiter", arguments: { endpointKind: "login", runtime: "node" } }),
+    ) as { code: string };
+    // Run the emitted code with a stand-in that returns what @upstash/ratelimit returns on a timeout.
+    class TimedOutRatelimit {
+      static slidingWindow() {
+        return null;
+      }
+      async limit() {
+        return { success: true, reason: "timeout", pending: Promise.resolve() };
+      }
+    }
+    const body = r.code.replace(/^import .*$/gm, "").replace("export async function", "async function");
+    const makeHandler = new Function(
+      "Ratelimit", "Redis", "getAuthenticatedId", "ip64", "handleRequest",
+      `${body}\nreturn handler;`,
+    );
+    const handler = makeHandler(TimedOutRatelimit, { fromEnv: () => ({}) }, () => "user:1", () => "ip", () => new Response("ok"));
+    expect((await handler({})).status).toBe(503);
   });
 
   it("echo_design_cache → SWR + always-TTL+jitter; llm version-keys", async () => {
