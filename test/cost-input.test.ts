@@ -30,4 +30,15 @@ describe("cost: --rps input", () => {
   it("--regions that is not a number is refused, not priced as single-region", () => {
     expect(cost("--rps", "50", "--regions", "abc").status).toBe(1);
   });
+
+  it("--regions below zero is priced as single-region, and the notes say so", () => {
+    const { notes } = JSON.parse(cost("--rps", "50", "--regions", "-3").stdout) as { notes: string[] };
+    expect(notes.join(" ")).toContain("regions clamped to 0");
+  });
+
+  it("--algo constructor is an unknown algorithm, not a property every object has", () => {
+    const r = JSON.parse(cost("--rps", "50", "--algo", "constructor").stdout) as { cmdsPerReq: number; notes: string[] };
+    expect(r.cmdsPerReq).toBe(4);
+    expect(r.notes[0]).toContain('unknown algorithm "constructor"');
+  });
 });

@@ -46,8 +46,8 @@ export interface CostResult {
 /** Compute the cost model. Pure — reused by the CLI and (E2) the run logger. */
 export function computeCost(input: CostInput): CostResult {
   const algoKey = input.algo.toLowerCase();
-  const knownAlgo = algoKey in BASE_CMDS;
-  const base = BASE_CMDS[algoKey] ?? 4; // default to the chatty (safe-high) profile if unknown
+  const knownAlgo = Object.hasOwn(BASE_CMDS, algoKey); // not `in`: every object also has a "constructor"
+  const base = knownAlgo ? BASE_CMDS[algoKey] : 4; // default to the chatty (safe-high) profile if unknown
   const analyticsAdder = input.analytics ? 1 : 0;
   const readRegions = Math.max(0, input.regions ?? 0);
   const global = readRegions > 0;
@@ -74,6 +74,9 @@ export function computeCost(input: CostInput): CostResult {
   }
   if (rps !== input.rps) {
     notes.push(`rps clamped to ${rps} (a negative request rate is meaningless).`);
+  }
+  if (readRegions !== (input.regions ?? 0)) {
+    notes.push(`regions clamped to ${readRegions} (a negative number of regions is meaningless).`);
   }
   notes.push(`${base} base cmds/request for ${input.algo}${analyticsAdder ? " +1 analytics" : ""}.`);
   if (global) {

@@ -52,6 +52,21 @@ const EPHEMERAL_RE = /ephemeralCache\s*:/;
 // A quoted string (group 1, kept, so `"https://x"` survives) or a comment (dropped).
 const STRING_OR_COMMENT_RE = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*.*?(?:\*\/|$)|\/\/.*$/g;
 
+// A block comment that opens its line, over as many lines as it runs, with the spaces after it. Only one that opens its
+// line: a `/*` further on can be part of a regular expression.
+const BLOCK_COMMENT_RE = /^([ \t]*)\/\*[\s\S]*?\*\/[ \t]*/gm;
+
+/**
+ * The lines of a file without their comments, numbered as in the file. Judge the code, not its comments: a comment can
+ * name a Map, a pool or ephemeralCache without being one.
+ */
+function codeLines(source: string): string[] {
+  return source
+    .replace(BLOCK_COMMENT_RE, (comment, indent: string) => "\n".repeat(comment.split("\n").length - 1) + indent)
+    .split("\n")
+    .map((l) => l.replace(STRING_OR_COMMENT_RE, (_match, quoted?: string) => quoted ?? ""));
+}
+
 /**
  * A declaration is request-local (not the P-01 surface) when it sits inside a function body rather than at module
  * scope. Module-scope cross-request state is the risk (empty on cold start + shared/raced under Fluid Compute); an
@@ -76,6 +91,13 @@ const OPEN_DECL_RE = /^(?:export\s+)?(?:const|let|var)\s+(\w*).*=.*[({[,=]\s*$/;
 // Signs that the lines between that declaration and the Map open a function or a class, or belong to ephemeralCache.
 const NOT_MODULE_VALUE_RE = /=>|[;`]|\bfunction\b|\bclass\b|\)[^\n]*\{|\)\s*\{|ephemeralCache\s*:[^,]*$/;
 
+/** The nearest line above line `i` that holds code, or "" when there is none: a comment may stand in between. */
+function codeAbove(lines: readonly string[], i: number): string {
+  let above = i - 1;
+  while (above >= 0 && lines[above].trim() === "") above--;
+  return lines[above] ?? "";
+}
+
 /**
  * The indentation rule has two exceptions: a static class field, and a Map inside a module-scope declaration that
  * spans lines. Return the name such a Map is known by ("" if it has none), or undefined when it is not one of them.
@@ -86,7 +108,7 @@ function moduleMemberName(lines: readonly string[], i: number): string | undefin
   const at = own.search(STATE_CTOR_RE);
   if (at === -1) return undefined;
 
-  const prev = strip(lines[i - 1] ?? "");
+  const prev = strip(codeAbove(lines, i));
   const field = STATIC_FIELD_RE.exec(/=\s*$/.test(prev) ? prev + own : own);
   if (field) return field[1];
 
@@ -111,21 +133,20 @@ function moduleMemberName(lines: readonly string[], i: number): string | undefin
 export function scanText(file: string, text: string): ScanResult {
   const bugs: MapFinding[] = [];
   const okMaps: MapFinding[] = [];
-  let lines: string[];
+  let source: string;
   try {
-    lines = String(text).split("\n");
+    source = String(text).replace(/\r\n?/g, "\n"); // a "\r" left at the end of a line hides where its comment ends
   } catch {
     return { bugs, okMaps };
   }
 
+  const rawLines = source.split("\n");
+  const lines = codeLines(source);
   for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    if (typeof raw !== "string") continue;
-    const trimmed = raw.trim();
-    if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue; // skip comments
+    const trimmed = rawLines[i].trim();
+    const code = lines[i];
+    if (code.trimStart().startsWith("*")) continue; // the inside of a comment that opened above the text we were given
 
-    // Judge the code, not its comments: a comment can name a Map, a pool or ephemeralCache without being one.
-    const code = raw.replace(STRING_OR_COMMENT_RE, (_match, quoted?: string) => quoted ?? "");
     const hasEphemeral = EPHEMERAL_RE.test(code);
     const hasStateCtor = STATE_CTOR_RE.test(code);
     const hasObjectStore = OBJECT_STORE_RE.test(code);
@@ -148,14 +169,14 @@ export function scanText(file: string, text: string): ScanResult {
     // OK signals: it's a DB connection pool (manages its own concurrency, O-01 escape hatch), or it's clearly
     // passed AS ephemeralCache on a nearby line, or it's an in-function local that is not module-scope state.
     const isPool = POOL_RE.test(code);
+    const prevLine = codeAbove(lines, i);
     // An indented `new Map()` under a column-0 `const x: T =` is the rest of that module-scope declaration.
-    const continuesModuleScope = /^(?:export\s+)?(?:const|let|var)\s.*=\s*$/.test(lines[i - 1] ?? "");
-    const member = isLocalDeclaration(raw) && !continuesModuleScope ? moduleMemberName(lines, i) : undefined;
-    const isLocalScope = isLocalDeclaration(raw) && !continuesModuleScope && member === undefined;
-    const prevLine = lines[i - 1] ?? "";
+    const continuesModuleScope = /^(?:export\s+)?(?:const|let|var)\s.*=\s*$/.test(prevLine);
+    const member = isLocalDeclaration(code) && !continuesModuleScope ? moduleMemberName(lines, i) : undefined;
+    const isLocalScope = isLocalDeclaration(code) && !continuesModuleScope && member === undefined;
     // The limiter may sit many lines from the Map it takes, and a counter may sit right beside the limiter. So match
     // the Map's own NAME (`ephemeralCache: cache`, or the `ephemeralCache` shorthand), never the distance.
-    const declLine = /=\s*$/.test(prevLine) ? prevLine : raw;
+    const declLine = /=\s*$/.test(prevLine) ? prevLine : code;
     const name = /^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)/.exec(declLine)?.[1];
     // A class or object member is read through its owner (`ephemeralCache: Limiter.deny`), so allow a path before it.
     const ref = name ?? member;

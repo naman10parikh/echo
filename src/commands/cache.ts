@@ -28,7 +28,8 @@ const redis = Redis.fromEnv();
 
 // ✅ the ONE key contract — reader + invalidator import the SAME function (O-13/S-06).
 export function cacheKey(tenantId: string, id: string): string {
-  return \`${keyPrefix}:\${tenantId}:\${id}\`; // PER-TENANT — never leak across tenants
+  // Encode a ":" in the tenant id, or tenant "a:b" with id "c" shares the key of tenant "a" with id "b:c".
+  return \`${keyPrefix}:\${tenantId.replace(/[%:]/g, encodeURIComponent)}:\${id}\`; // PER-TENANT — never leak across tenants
 }
 
 // ✅ always a TTL, and JITTER it — a fixed TTL across keys is a scheduled stampede (O-10/S-09).

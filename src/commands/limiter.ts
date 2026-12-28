@@ -79,7 +79,9 @@ function emitCode(kind: string, runtime: Runtime, plan: LimiterPlan): string {
 
   const timeout = plan.failMode === "closed" ? "  timeout: 1000, // low timeout; a slow store → DENY" : "  timeout: 5000, // product default: brief blip → allow";
 
-  return `// echo limiter — ${kind} (${runtime}). Atomic+shared, identity-keyed, ${plan.failMode === "closed" ? "fail-CLOSED" : "fail-OPEN"}, +concurrency cap.
+  // The kind is free text: keep it on one line for the comment, and quote it for the string.
+  const label = kind.replace(/[\r\n\u2028\u2029]+/g, " ");
+  return `// echo limiter — ${label} (${runtime}). Atomic+shared, identity-keyed, ${plan.failMode === "closed" ? "fail-CLOSED" : "fail-OPEN"}, +concurrency cap.
 import { Ratelimit } from "@upstash/ratelimit";
 ${runtime === "cf" ? `import { Redis } from "@upstash/redis/cloudflare";\nimport { env } from "cloudflare:workers";` : `import { Redis } from "@upstash/redis";`}
 
@@ -91,7 +93,7 @@ const ratelimit = new Ratelimit({
   ephemeralCache: new Map(), // the ONE legit module-scope Map: a lossy deny-list over Redis (P-02)
   analytics: true,
 ${timeout}
-  prefix: "rl:${kind}",
+  prefix: ${JSON.stringify(`rl:${label}`)},
 });
 
 export async function handler(req${runtime !== "node" ? ", ctx" : ""}) {
