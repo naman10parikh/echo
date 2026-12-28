@@ -23,7 +23,7 @@
 <text x="24" y="366" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.26s"></text>
 <text x="24" y="386" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.31s">export async function handler(req) {</text>
 <text x="24" y="406" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.36s">  // ✅ identity, NOT a client-settable header (O-03/S-02). For the unauth edge, key the /64 IPv6 prefix (O-09).</text>
-<text x="24" y="426" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.41s">  const identity = getAuthenticatedId(req) ?? ip64(req);</text>
+<text x="24" y="426" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.41s">  const identity = getAuthenticatedId(req) || ip64(req);</text>
 <text x="24" y="446" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.46s">  // fail-CLOSED: a thrown/timeout error on a security endpoint DENIES (never silently allow — O-04/P-11).</text>
 <text x="24" y="466" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.51s">  let decision;</text>
 <text x="24" y="486" fill="#d8d3c8" xml:space="preserve" class="k" style="animation-delay:2.56s">  try {</text>

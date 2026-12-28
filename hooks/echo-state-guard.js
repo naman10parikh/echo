@@ -123,8 +123,8 @@ async function main() {
   const input = data?.tool_input ?? {};
   const filePath = input.file_path ?? "";
 
-  // Scope to serverless handlers only — that is where P-01 bites.
-  if (!SERVERLESS_PATH_RE.test(String(filePath))) return allow();
+  // Scope to serverless handlers only — that is where P-01 bites. A Windows path has backslashes.
+  if (!SERVERLESS_PATH_RE.test(String(filePath).replaceAll("\\", "/"))) return allow();
 
   // Write carries the full new file body in `content`; Edit carries the edited region in `new_string`.
   // Scan whichever is present (concatenate so a multi-field payload is fully covered).

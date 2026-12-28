@@ -57,10 +57,12 @@ echo audit <path>                         # scan app/api/** for the new Map() an
                                           #   source-of-truth Map (BUG, exit≠0) vs ephemeralCache Map (OK, P-02)
 echo limiter <endpoint-kind>              # emit a correct limiter: store+algo+identity-key+atomic+concurrency-cap+fail-mode
 echo cache <pattern>                      # emit a correct cache: SWR + always-TTL+jitter + per-tenant key + invalidation
+                                          #   `cache llm` keys on tenant + model + prompt template + RAG corpus
 echo idempotency <endpoint>               # emit the Stripe pattern: atomic SET NX + fingerprint→400 + 24h TTL + fail-CLOSED + DB-unique backstop
 echo stampede <key-cost>                  # emit the right herd defense: distributed single-flight (SETNX+Lua) or SWR — never in-process Map
+                                          #   the holder renews its lock, so a slow origin is still asked once
 echo cost --algo <a> --rps <n> [--regions <n>] [--analytics]   # commands/request × cost projection + fixed-instance break-even
-echo key <entity> <id>                    # the ONE cacheKey()/limiterKey() builder — keys-as-contracts
+echo key <entity> <id>                    # the ONE cacheKey()/limiterKey() builder — keys-as-contracts; an empty part exits 1
 echo store --runtime <edge|node|cf>       # recommend the store for the runtime; refuses CF-KV-as-counter
 echo brain "<question>"                   # BM25 query over brain/ — the queryable memory layer
 echo doctor                               # assert env presence (UPSTASH_REDIS_REST_URL/_TOKEN) at boot

@@ -76,7 +76,7 @@ describe("rules that hold for any input", () => {
     );
   });
 
-  it("keys: a key reads back to the text it was built from, so two callers never share one", () => {
+  it("keys: a key reads back to the text it was built from, so two callers never share one, and an empty part is refused", () => {
     const printed = (run: () => number): string[] => (JSON.parse(capture(run).stdout) as { code: string }).code.split(/[\n\r\u{2028}]/u);
     const undo = (part: string): string =>
       decodeURIComponent(part.replace(/%u([0-9a-f]{4})/g, (_all, hex: string) => String.fromCharCode(parseInt(hex, 16))));
@@ -84,8 +84,12 @@ describe("rules that hold for any input", () => {
     const tenantKey = new Function("tenantId", "id", body) as (tenantId: string, id: string) => string;
     const inputs = () => ({ owner: text(), id: text() });
     forAll(inputs, ({ owner, id }) => {
-      const [entity, ...rest] = echoKey(owner, id).split(":");
-      expect([undo(entity), undo(rest.join(":"))]).toEqual([owner.trim().toLowerCase(), id.trim()]);
+      if (owner.trim() && id.trim()) {
+        const [entity, ...rest] = echoKey(owner, id).split(":");
+        expect([undo(entity), undo(rest.join(":"))]).toEqual([owner.trim().toLowerCase(), id.trim()]);
+      } else {
+        expect(() => echoKey(owner, id)).toThrow("empty");
+      }
       const [, tenant, ...tail] = tenantKey(owner, id).split(":");
       expect([undo(tenant), tail.join(":")]).toEqual([owner, id]);
       // In a printed limiter the name is one comment and one string (a line break becomes a space), never code.

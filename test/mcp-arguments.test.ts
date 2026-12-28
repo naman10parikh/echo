@@ -22,6 +22,11 @@ describe("echo MCP server: arguments are checked against inputSchema", () => {
     expect(missing.isError).toBe(true);
   });
 
+  it("echo_key refuses an empty id, which every caller without one would share", async () => {
+    const empty = await client.callTool({ name: "echo_key", arguments: { entity: "user", id: "" } });
+    expect(empty.isError).toBe(true);
+  });
+
   it("echo_cost refuses rps sent as text instead of pricing it at $0", async () => {
     const text = await client.callTool({ name: "echo_cost", arguments: { algorithm: "sliding", rps: "1000" } });
     expect(text.isError).toBe(true);

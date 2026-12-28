@@ -8,7 +8,7 @@ import ts from "typescript";
 import { runIdempotency } from "../src/commands/idempotency.js";
 import { capture } from "../src/eval/lib/capture.js";
 
-type WithIdempotency = (req: Request, exec: () => Promise<Response>) => Promise<Response>;
+type WithIdempotency = (req: Request, exec: () => Promise<Response>, identity: string) => Promise<Response>;
 
 /** Compile the emitted code and return its `withIdempotency`, wired to a fresh in-memory store. */
 function loadEmitted(): WithIdempotency {
@@ -42,8 +42,8 @@ describe("emitted idempotency code: replay (S-13)", () => {
       runs += 1;
       return new Response("card declined", { status: 402 });
     };
-    expect((await withIdempotency(charge(), exec)).status).toBe(402);
-    const replay = await withIdempotency(charge(), exec);
+    expect((await withIdempotency(charge(), exec, "user-a")).status).toBe(402);
+    const replay = await withIdempotency(charge(), exec, "user-a");
     expect(replay.status).toBe(402);
     expect(await replay.text()).toBe("card declined");
     expect(runs).toBe(1);
@@ -52,7 +52,7 @@ describe("emitted idempotency code: replay (S-13)", () => {
   it("replays an empty 204 as a 204, not as a conflict", async () => {
     const withIdempotency = loadEmitted();
     const exec = async (): Promise<Response> => new Response(null, { status: 204 });
-    await withIdempotency(charge(), exec);
-    expect((await withIdempotency(charge(), exec)).status).toBe(204);
+    await withIdempotency(charge(), exec, "user-a");
+    expect((await withIdempotency(charge(), exec, "user-a")).status).toBe(204);
   });
 });
