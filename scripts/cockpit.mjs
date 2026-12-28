@@ -19,6 +19,7 @@
  * plain "run pnpm build" message — so `node scripts/cockpit.mjs` always boots (the G1 verify hits `/`).
  *
  * Security: localhost-only bind, GET-only, 8 MB body cap is N/A (no POST), artifact path-traversal guarded to brain/.
+ * Answers its own page, curl and scripts; another website gets a 403 (isForeign).
  * Never prints a secret (it reads none — the cockpit is a read-only window over local files + pure functions).
  */
 import { createServer } from "node:http";
@@ -210,11 +211,24 @@ async function serveStatic(res, urlPath) {
   res.end(body);
 }
 
+/**
+ * True when another website asks. A site can point its own name at 127.0.0.1: then only the Host header shows it. Or it
+ * can call /api from its own page: then the browser sends Origin or Sec-Fetch-Site. curl and scripts send neither.
+ */
+function isForeign(req, path) {
+  const { host = "", origin, "sec-fetch-site": site = "none" } = req.headers;
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) return true;
+  // The page itself still opens from a link on another site.
+  if (/^(GET|HEAD)$/.test(req.method) && !/^\/api(\/|$)/.test(path)) return false;
+  return (origin !== undefined && origin !== `http://${host}`) || !/^(same-origin|none)$/.test(site);
+}
+
 const server = createServer(async (req, res) => {
   try {
-    if (req.method !== "GET") return sendText(res, 405, "method not allowed (cockpit is read-only)");
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const p = url.pathname;
+    if (isForeign(req, p)) return sendText(res, 403, `refused: this cockpit answers only its own page, http://localhost:${PORT}`);
+    if (req.method !== "GET") return sendText(res, 405, "method not allowed (cockpit is read-only)");
     const q = url.searchParams.get("q") || "";
 
     if (p === "/api/brain") return await handleBrain(res, q);
