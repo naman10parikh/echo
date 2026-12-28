@@ -16,12 +16,19 @@ export function echoKey(entity: string, id: string): string {
   const enc = (c: string): string => (/\p{Cs}/u.test(c) ? `%u${c.charCodeAt(0).toString(16)}` : encodeURIComponent(c));
   const e = String(entity).trim().toLowerCase().replace(/[^a-z0-9_-]/gu, enc);
   const i = String(id).trim().replace(/[^a-zA-Z0-9_:.-]/gu, enc);
+  if (!e || !i) throw new Error("empty entity or id: every caller without one would share this key");
   return `${e}:${i}`;
 }
 
 /** Emit the key + the one-function contract source. Returns exit code. */
 export function runKey(entity: string, id: string, opts: { json?: boolean } = {}): number {
-  const key = echoKey(entity, id);
+  let key: string;
+  try {
+    key = echoKey(entity, id);
+  } catch (err) {
+    process.stderr.write(chalk.red(`echo key: ${(err as Error).message}\n`));
+    return 1;
+  }
   if (opts.json) {
     process.stdout.write(JSON.stringify({ key, entity, id }, null, 2) + "\n");
     return 0;
@@ -36,6 +43,7 @@ export function runKey(entity: string, id: string, opts: { json?: boolean } = {}
       "  const enc = (c: string): string => (/\\p{Cs}/u.test(c) ? `%u${c.charCodeAt(0).toString(16)}` : encodeURIComponent(c));\n" +
       "  const e = entity.trim().toLowerCase().replace(/[^a-z0-9_-]/gu, enc);\n" +
       "  const i = id.trim().replace(/[^a-zA-Z0-9_:.-]/gu, enc);\n" +
+      '  if (!e || !i) throw new Error("empty entity or id: every caller without one would share this key");\n' +
       "  return `${e}:${i}`;\n" +
       "}\n",
   );

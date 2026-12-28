@@ -47,7 +47,8 @@ proves the whole industry keeps forgetting it. **Jitter is the one line that fix
    slow origin masquerading as a herd.
 2. **If a slow origin (O-18):** `EXPLAIN` the hot query, add the missing index — STOP. Don't cache a bug.
 3. **If a real herd:** `echo stampede <cheap|expensive>` →
-   - **expensive fill** → **distributed single-flight** (SETNX + Lua UUID release) so the origin is queried **once**.
+   - **expensive fill** → **distributed single-flight** (SETNX + Lua UUID release) so the origin is queried **once**. The
+     holder renews its lock while it fetches, so give the fetch its own timeout.
    - **cheap fill / read-mostly** → **SWR** (serve stale, refetch one in background).
 4. **Jitter** every TTL and every retry backoff (full jitter); add a retry budget + circuit breaker.
 5. Ensure admission/rate-limit runs **before** the expensive call (hand off to `echo-limiter-design`).

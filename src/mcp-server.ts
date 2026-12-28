@@ -110,7 +110,7 @@ const TOOLS: EchoTool[] = [
     name: "echo_design_cache",
     description:
       "Emit a correct cache: stale-while-revalidate + always-TTL+jitter + per-tenant key + delete-don't-update " +
-      "invalidation (O-10..O-14). pattern 'llm' version-keys on model+prompt-template+RAG-corpus. Returns { code, rationale }.",
+      "invalidation (O-10..O-14). pattern 'llm' keys on tenant+model+prompt-template+RAG-corpus. Returns { code, rationale }.",
     inputSchema: {
       type: "object",
       properties: {
@@ -167,7 +167,7 @@ const TOOLS: EchoTool[] = [
     name: "echo_key",
     description:
       "Build the ONE contract key (keys-as-contracts, O-13) — the same key the reader, invalidator, and limiter " +
-      "must all import. Returns { key, entity, id }.",
+      "must all import. An empty entity or id is an error. Returns { key, entity, id }.",
     inputSchema: {
       type: "object",
       properties: {

@@ -43,6 +43,21 @@ describe("echo key: one contract", () => {
     expect(echoKey("a:b", "c")).not.toBe(echoKey("a", "b:c"));
   });
 
+  it.each([
+    ["user", ""],
+    ["user", " \n "],
+    ["", "42"],
+    [" ", "42"],
+  ])("refuses an empty part, which would give every caller without one the same key: '%s' / '%s'", (entity, id) => {
+    expect(() => echoKey(entity, id)).toThrow(/empty/);
+    expect(() => loadPrinted()(entity, id)).toThrow(/empty/);
+    for (const json of [false, true]) {
+      const { rc, stdout, stderr } = capture(() => runKey(entity, id, { json }));
+      expect([rc, stdout]).toEqual([1, ""]);
+      expect(stderr).toContain("empty");
+    }
+  });
+
   it("leaves a plain id as it was", () => {
     expect(echoKey("User", "123")).toBe("user:123");
     expect(echoKey("user", "tenant:9")).toBe("user:tenant:9");

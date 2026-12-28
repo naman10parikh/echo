@@ -6,8 +6,8 @@
  *   - ALWAYS a TTL, and JITTER it (a fixed TTL across a fleet is a scheduled stampede) — O-10/S-09
  *   - a PER-TENANT key built by the ONE cacheKey() contract (no cross-tenant bleed) — O-13/S-06
  *   - delete-don't-update + DB-first-then-DEL + invalidate in `finally` — O-11/O-12
- *   - `cache llm` VERSION-KEYS on model + prompt-template + RAG-corpus (a stale LLM answer has no error
- *     signature) — O-14/S-18/GT-10
+ *   - `cache llm` keys on the tenant too, and VERSION-KEYS on model + prompt-template + RAG-corpus (a stale LLM
+ *     answer has no error signature) — O-14/S-18/GT-10
  */
 import chalk from "chalk";
 
@@ -28,6 +28,7 @@ const redis = Redis.fromEnv();
 
 // ✅ the ONE key contract — reader + invalidator import the SAME function (O-13/S-06).
 export function cacheKey(tenantId: string, id: string): string {
+  if (!tenantId.trim()) throw new Error("no tenant id: every caller without one would share this entry");
   // Encode a ":" in the tenant id, or tenant "a:b" with id "c" shares the key of tenant "a" with id "b:c".
   return \`${keyPrefix}:\${tenantId.replace(/[%:]/g, encodeURIComponent)}:\${id}\`; // PER-TENANT — never leak across tenants
 }
@@ -85,15 +86,19 @@ function emitLlmCache(runtime: string): string {
 import { Redis } from "@upstash/redis";
 ${hashImport}const redis = Redis.fromEnv();
 
-// ✅ the key includes EVERY external-state version — model, prompt-template, RAG-corpus (O-14).
+// ✅ the key includes the tenant and EVERY external-state version — model, prompt-template, RAG-corpus (O-13/O-14).
 export ${onNode ? "" : "async "}function llmCacheKey(opts: {
+  tenantId: string;            // one fixed word, e.g. "public", only if the answer is the same for everyone
   modelVersion: string;        // e.g. "claude-opus-4-8"
   promptTemplateVersion: string;
   ragCorpusVersion: string;
   prompt: string;
 }): ${onNode ? "string" : "Promise<string>"} {
+  if (!opts.tenantId.trim()) throw new Error("no tenant id: every caller without one would share this answer");
 ${hash}
-  return \`llm:\${opts.modelVersion}:\${opts.promptTemplateVersion}:\${opts.ragCorpusVersion}:\${h}\`;
+  // Encode a ":" in a part, or tenant "a:b" with model "c" shares the key of tenant "a" with model "b:c".
+  const parts = [opts.tenantId, opts.modelVersion, opts.promptTemplateVersion, opts.ragCorpusVersion];
+  return \`llm:\${parts.map((part) => part.replace(/[%:]/g, encodeURIComponent)).join(":")}:\${h}\`; // PER-TENANT
 }
 
 export async function cachedLlm(key: string, call: () => Promise<string>) {
@@ -113,7 +118,7 @@ export function runCache(pattern: string, opts: { runtime?: string; json?: boole
   const runtime = opts.runtime ?? "node";
   const code = isLlm ? emitLlmCache(runtime) : emitGenericCache(pattern, runtime);
   const rationale = isLlm
-    ? ["version-key on model+prompt-template+RAG-corpus (O-14/S-18)", "always-TTL+jitter as the safety net (O-10)"]
+    ? ["per-tenant key: one tenant never gets another's answer (O-13)", "version-key on model+prompt-template+RAG-corpus (O-14/S-18)", "always-TTL+jitter as the safety net (O-10)"]
     : [
         "stale-while-revalidate default (TOOL-MATRIX §3)",
         "always-TTL + JITTER — fixed TTL across keys is a scheduled stampede (O-10/S-09)",

@@ -58,7 +58,7 @@ describe("cache --runtime edge: the emitted code", () => {
   it("the llm key needs no Node module and equals the Node key", async () => {
     const { llmCacheKey } = loadEdge("llm", {});
     const h = createHash("sha256").update("hi").digest("hex").slice(0, 16);
-    const key = await llmCacheKey!({ modelVersion: "m", promptTemplateVersion: "p", ragCorpusVersion: "r", prompt: "hi" });
-    expect(key).toBe(`llm:m:p:r:${h}`);
+    const key = await llmCacheKey!({ tenantId: "t", modelVersion: "m", promptTemplateVersion: "p", ragCorpusVersion: "r", prompt: "hi" });
+    expect(key).toBe(`llm:t:m:p:r:${h}`);
   });
 });

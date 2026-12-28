@@ -52,7 +52,7 @@ too-granular → forget one.
 2. Choose the refresh model: **stale-while-revalidate** (the default — serve stale, refetch in background) for
    read-mostly; write-through only for read-your-writes-critical via a single logical writer.
 3. Emit the cache with `echo cache <pattern>` (SWR + always-TTL+jitter + per-tenant key). For LLM: `echo cache llm`
-   (version-keyed on model + prompt-template + RAG-corpus, O-14).
+   (keyed on tenant + model + prompt-template + RAG-corpus, O-13/O-14).
 4. Wire invalidation **in the data layer**, **delete-not-update**, **DB-first-then-DEL**, **in `finally`**, and **log
    any expected `DEL → 0`**.
 5. **Verify:** miss→fill, then HIT within TTL, then stale-served+bg-refetch after the stale window; two keys written

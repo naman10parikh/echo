@@ -27,6 +27,7 @@ function fingerprint(method: string, path: string, body: string): string {
 
 // identity = the authenticated userId / apiKey, never a client-settable header (O-03).
 export async function withIdempotency(req: Request, exec: () => Promise<Response>, identity: string): Promise<Response> {
+  if (!identity?.trim()) return new Response("sign in first", { status: 401 }); // or all callers without one share their replays
   const key = req.headers.get("Idempotency-Key");
   if (!key) return new Response("Idempotency-Key required", { status: 400 }); // required on mutating routes
 

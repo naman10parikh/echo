@@ -98,7 +98,7 @@ ${timeout}
 
 export async function handler(req${runtime !== "node" ? ", ctx" : ""}) {
   // ✅ identity, NOT a client-settable header (O-03/S-02). For the unauth edge, key the /64 IPv6 prefix (O-09).
-  const identity = getAuthenticatedId(req) ?? ip64(req);
+  const identity = getAuthenticatedId(req) || ip64(req);
 ${failHandling}${waitUntil}
 
   // ✅ pair with a concurrency cap — rate alone loses to HTTP/2 multiplexing (O-05/S-03).
