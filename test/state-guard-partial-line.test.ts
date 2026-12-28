@@ -36,4 +36,9 @@ describe("echo-state-guard on an Edit that starts mid-line", () => {
     const both = "export function GET() {\n  const groups = {};\n}\nconst groups = {};\n";
     expect(guard(both, { ...edit, replace_all: true })).toContain('"deny"');
   });
+
+  it("finds the edited lines in a file with Windows line endings", () => {
+    const twoLines = { old_string: "const groups = {};\n  return 1;", new_string: "const groups = new Map();\n  return 1;" };
+    expect(guard("export function GET() {\r\n  const groups = {};\r\n  return 1;\r\n}\r\n", twoLines)).toBe("{}");
+  });
 });

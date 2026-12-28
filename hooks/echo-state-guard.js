@@ -90,9 +90,10 @@ async function loadScanText() {
  */
 function editedLines(filePath, oldString, newString) {
   if (typeof oldString !== "string" || oldString === "") return newString;
+  oldString = oldString.replace(/\r\n/g, "\n");
   let file;
   try {
-    file = readFileSync(filePath, "utf8");
+    file = readFileSync(filePath, "utf8").replace(/\r\n/g, "\n"); // the edit may have "\n" where the file has "\r\n"
   } catch {
     return newString; // unreadable file → judge the snippet as given
   }

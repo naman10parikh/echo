@@ -11,9 +11,11 @@ import chalk from "chalk";
 /** The canonical key contract. Single source — `echo key`, the limiter, the cache, and the invalidator all use it. */
 export function echoKey(entity: string, id: string): string {
   // Encode unusual characters, never drop them: dropping gives "a+b@x.com" and "ab@x.com" the same key.
+  // Text cut in the middle of an emoji ends in half a character. encodeURIComponent throws on it, so write its code.
   // Keep this body the same as the cacheKey() that runKey prints.
-  const e = String(entity).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, encodeURIComponent);
-  const i = String(id).trim().replace(/[^a-zA-Z0-9_:.-]+/g, encodeURIComponent);
+  const enc = (c: string): string => (/\p{Cs}/u.test(c) ? `%u${c.charCodeAt(0).toString(16)}` : encodeURIComponent(c));
+  const e = String(entity).trim().toLowerCase().replace(/[^a-z0-9_-]/gu, enc);
+  const i = String(id).trim().replace(/[^a-zA-Z0-9_:.-]/gu, enc);
   return `${e}:${i}`;
 }
 
@@ -30,8 +32,10 @@ export function runKey(entity: string, id: string, opts: { json?: boolean } = {}
     chalk.dim("// The ONE key contract — import this in the reader, the invalidator, AND the limiter (O-13).\n") +
       chalk.dim("// Hand-built key strings on separate sides drift (user: vs users:) → DEL returns 0, stale persists (S-06).\n") +
       "export function cacheKey(entity: string, id: string): string {\n" +
-      "  const e = entity.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, encodeURIComponent);\n" +
-      "  const i = id.trim().replace(/[^a-zA-Z0-9_:.-]+/g, encodeURIComponent);\n" +
+      "  // half an emoji (text cut in the middle) makes encodeURIComponent throw, so write its code\n" +
+      "  const enc = (c: string): string => (/\\p{Cs}/u.test(c) ? `%u${c.charCodeAt(0).toString(16)}` : encodeURIComponent(c));\n" +
+      "  const e = entity.trim().toLowerCase().replace(/[^a-z0-9_-]/gu, enc);\n" +
+      "  const i = id.trim().replace(/[^a-zA-Z0-9_:.-]/gu, enc);\n" +
       "  return `${e}:${i}`;\n" +
       "}\n",
   );

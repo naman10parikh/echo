@@ -25,12 +25,18 @@ describe("echo key: one contract", () => {
     [" user ", " 42 "],
     ["user", "tenant:9"],
     ["org:team", "7"],
+    ["user", "Zoe \u{d83d}"], // an emoji cut in half
   ])("the printed key and the printed function agree for '%s' / '%s'", (entity, id) => {
     expect(loadPrinted()(entity, id)).toBe(echoKey(entity, id));
   });
 
   it("gives different ids different keys", () => {
     expect(echoKey("user", "a+b@x.com")).not.toBe(echoKey("user", "ab@x.com"));
+  });
+
+  it("gives a name cut in the middle of an emoji a key of its own", () => {
+    expect(echoKey("user", "Zoe \u{d83d}")).toBe("user:Zoe%20%ud83d");
+    expect(echoKey("user", "Zoe \u{d83e}")).not.toBe(echoKey("user", "Zoe \u{d83d}"));
   });
 
   it("does not let a colon in the entity collide with a colon in the id", () => {

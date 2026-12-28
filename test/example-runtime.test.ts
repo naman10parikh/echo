@@ -13,7 +13,7 @@ describe("example: Cloudflare runtime names", () => {
     expect(code).not.toContain("next/server");
   });
 
-  it("'edge' still prints the Vercel Edge example", () => {
-    expect(capture(() => runExample("edge")).code).toContain("next/server");
+  it.each(["edge", "constructor"])("'%s' prints the Vercel Edge example", (runtime) => {
+    expect(capture(() => runExample(runtime)).code).toContain("next/server");
   });
 });

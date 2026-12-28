@@ -12,7 +12,8 @@
 import chalk from "chalk";
 
 function emitCode(endpoint: string): string {
-  return `// echo idempotency — ${endpoint}. Stripe pattern: atomic SET NX claim + fingerprint->400 + 24h TTL +
+  const label = endpoint.replace(/[\r\n\u2028\u2029]+/g, " "); // free text: keep it on one line for the comment
+  return `// echo idempotency — ${label}. Stripe pattern: atomic SET NX claim + fingerprint->400 + 24h TTL +
 // fail-CLOSED + DB-unique backstop (O-21/S-13). Exactly-once for mutating/payment-class endpoints.
 import { Redis } from "@upstash/redis";
 import { createHash } from "node:crypto";
