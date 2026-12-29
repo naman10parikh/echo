@@ -100,11 +100,15 @@ related: ["[[echo EXPERTISE-MAP]]", "[[echo OPINIONS]]", "[[echo KNOWN-PITFALLS]
   one. In-process single-flight only deduplicates within one process.
 - **RESOLUTION.** Use **distributed single-flight**: a Redis/Upstash `SET lock:{key} <uuid> NX EX <ttl>` so exactly
   one instance fetches the origin; others wait/poll or serve stale; release with a Lua script that DELs only if the
-  UUID matches (atomic, owner-only). Or serve **stale-while-revalidate** from the shared cache so no caller blocks.
+  UUID matches (atomic, owner-only). The holder **renews the lock while it fetches**: a fill can outlive the TTL, and
+  then every caller that waits fills too. When the fetch fails, the holder says so in the lock and **those who wait
+  fail with it**. Otherwise they ask a broken origin one after the other, and requests pile up behind the key.
+  Or serve **stale-while-revalidate** from the shared cache so no caller blocks.
   Reserve the in-process Map version for genuinely stateful runtimes (long-running container, Durable Object).
 - **VERIFY.** Under N concurrent cold-cache requests for one key across multiple instances, the origin is queried
-  **once** (not once-per-instance); the lock release only deletes a lock the holder owns (UUID-guarded Lua).
-- (source: field-01 §1 [drizzle-orm #5841 + PR #5862])
+  **once** (not once-per-instance), also when it is slower than the lock's TTL and when it fails; the lock release only
+  deletes a lock the holder owns (UUID-guarded Lua).
+- (source: field-01 §1 [drizzle-orm #5841 + PR #5862]; renewal and failure: `test/printed-code-rules.test.ts`)
 
 ---
 
@@ -377,9 +381,12 @@ related: ["[[echo EXPERTISE-MAP]]", "[[echo OPINIONS]]", "[[echo KNOWN-PITFALLS]
 - **RESOLUTION.** **Version-key** the cache: include the **model version, prompt-template version, and RAG-corpus
   version** in the cache key. After an upgrade the old entries simply never match again — no DEL sweep, no stale
   serving. Version-keying is the safest bulk-invalidation strategy and is mandatory for LLM caching.
-- **VERIFY.** The cache key contains model + prompt-template + RAG-corpus versions; after a simulated model-version
-  bump, no pre-bump response is served; no DEL sweep is required to invalidate post-upgrade.
-- (source: field-04 §7 [BuildMVPFast LLM caching])
+  Start the key with the **tenant**: two tenants who ask the same question must not share an answer that was made from
+  the data of one of them.
+- **VERIFY.** The cache key contains the tenant and the model + prompt-template + RAG-corpus versions; the same prompt
+  from two tenants gives two keys; after a simulated model-version bump, no pre-bump response is served; no DEL sweep is
+  required to invalidate post-upgrade.
+- (source: field-04 §7 [BuildMVPFast LLM caching]; the tenant: field-00 REF-3)
 
 ---
 

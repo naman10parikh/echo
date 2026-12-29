@@ -60,7 +60,8 @@ echo cache <pattern>                      # emit a correct cache: SWR + always-T
                                           #   `cache llm` keys on tenant + model + prompt template + RAG corpus
 echo idempotency <endpoint>               # emit the Stripe pattern: atomic SET NX + fingerprint→400 + 24h TTL + fail-CLOSED + DB-unique backstop
 echo stampede <key-cost>                  # emit the right herd defense: distributed single-flight (SETNX+Lua) or SWR — never in-process Map
-                                          #   the holder renews its lock, so a slow origin is still asked once
+                                          #   the holder renews its lock, so a slow origin is still asked once; when
+                                          #   the origin fails, all who wait fail with it
 echo cost --algo <a> --rps <n> [--regions <n>] [--analytics]   # commands/request × cost projection + fixed-instance break-even
 echo key <entity> <id>                    # the ONE cacheKey()/limiterKey() builder — keys-as-contracts; an empty part exits 1
 echo store --runtime <edge|node|cf>       # recommend the store for the runtime; refuses CF-KV-as-counter

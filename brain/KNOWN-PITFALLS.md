@@ -281,7 +281,8 @@ related: ["[[echo BATTLE-TESTED-SCENARIOS]]", "[[echo OPINIONS]]", "[[echo EXPER
 - **Detect:** is the single-flight in-memory or in the shared store? On serverless, in-memory dedup is a latency
   optimization, not a defense.
 - **Avoid:** distributed single-flight — Redis `SET lock NX EX` with Lua-guarded (UUID) release, or SWR served from
-  the shared cache. (source: field-01 §1 · scenario S-04)
+  the shared cache. The holder renews the lock while it fetches, and those who wait fail with it when the fetch fails.
+  (source: field-01 §1 · scenario S-04)
 
 ### P-24 🟠 — Admission control / rate limit placed AFTER the expensive work
 - **Bites:** the limiter protects nothing — the expensive fill/read pool is exhausted by requests that would have
