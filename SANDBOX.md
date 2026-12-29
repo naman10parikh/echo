@@ -53,17 +53,18 @@ The Vitest acceptance tests are **local-first** and run on a bare checkout with 
 the *real* `@upstash/ratelimit` + SRH path locally (the same one CI runs), bring the envelope up by hand:
 
 ```bash
-# 1. Redis
-docker run -d --name echo-redis -p 6379:6379 redis:7
-# 2. SRH pointing at it (REST on :8080, token = example_token)
-docker run -d --name echo-srh -p 8080:80 \
-  -e SRH_MODE=env -e SRH_TOKEN=example_token -e SRH_CONNECTION_STRING="redis://host.docker.internal:6379" \
+# 1. Redis, on a network of its own: only SRH reaches it
+docker network create echo-net
+docker run -d --name echo-redis --network echo-net redis:7
+# 2. SRH pointing at it (REST on :8080 of this computer only, token = example_token)
+docker run -d --name echo-srh --network echo-net -p 127.0.0.1:8080:80 \
+  -e SRH_MODE=env -e SRH_TOKEN=example_token -e SRH_CONNECTION_STRING="redis://echo-redis:6379" \
   hiett/serverless-redis-http:latest
 # 3. point echo at it and run the SRH smoke (the real lib against the real REST path)
 UPSTASH_REDIS_REST_URL=http://localhost:8080 UPSTASH_REDIS_REST_TOKEN=example_token \
   node scripts/acceptance/srh-limiter-smoke.mjs
 # teardown
-docker rm -f echo-redis echo-srh
+docker rm -f echo-redis echo-srh && docker network rm echo-net
 ```
 
 ---
