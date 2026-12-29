@@ -82,7 +82,7 @@ related: ["[[echo EXPERTISE-MAP]]", "[[echo OPINIONS]]", "[[echo KNOWN-PITFALLS]
 | Cloudflare programmatic edge cache | Cache API `caches.default` / Cache Reserve / Tiered Cache | edge caching in Workers; reduce origin load | `caches.default.put/match` in Worker | `CLOUDFLARE_API_TOKEN` |
 | Cloudflare tag purge | cache-tags / purge-by-tag | **Enterprise-only** — flag the paywall on lower plans (KNOWN-PITFALLS P-27) | CF API | `CLOUDFLARE_API_TOKEN` (Enterprise zone) |
 | Read-your-writes at the edge (no stale window) | Cloudflare **Durable Object** as strongly-consistent cache | when SWR's staleness is unacceptable | DO class | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
-| Distributed single-flight (stampede defense) | Redis `SET lock:{key} <uuid> NX EX <ttl>` + **Lua-guarded (UUID) release** | serverless stampede protection on expensive fills (in-process Map is a lie — O-15) | Redis `SET NX` + `EVAL` release | store creds (Upstash/Redis) |
+| Distributed single-flight (stampede defense) | Redis `SET lock:{key} <uuid> NX EX <ttl>`, **renewed while the holder fetches** + **Lua-guarded (UUID) release** | serverless stampede protection on expensive fills (in-process Map is a lie — O-15) | Redis `SET NX` + `EVAL` renew and release | store creds (Upstash/Redis) |
 
 **Invalidation strategy menu (field-04 §6):** TTL (the safety net — always on, jittered) · event-driven (best
 freshness; centralize in the data layer/CDC) · **version-based** (best for bulk + LLM caches — old keys age out, no

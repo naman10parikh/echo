@@ -26,9 +26,10 @@ proves the whole industry keeps forgetting it. **Jitter is the one line that fix
 
 1. **On serverless, DISTRIBUTED single-flight or SWR — in-process single-flight is a LIE (O-15 / P-23).** An in-memory
    `Map<key, Promise>` dedup only works within one process — across 50 warm instances it's a 50-request stampede, not
-   single-flight (the drizzle #5841 fix as shipped is correct only on a stateful box). Use **Redis `SET lock NX EX`
-   with a Lua-guarded UUID release**, or **SWR** served from the shared cache. *(Escape hatch: a genuinely stateful
-   runtime — long-running container, Fastify/Hono on a box, a Durable Object — CAN use in-process single-flight.)*
+   single-flight (the drizzle #5841 fix as shipped is correct only on a stateful box). Use **Redis `SET lock NX EX`,
+   renewed while the holder fetches, with a Lua-guarded UUID release**, or **SWR** served from the shared cache.
+   *(Escape hatch: a genuinely stateful runtime — long-running container, Fastify/Hono on a box, a Durable Object — CAN
+   use in-process single-flight.)*
 2. **JITTER every TTL and every retry backoff (O-16 / P-22).** Fixed TTLs on a batch of keys (deploy/import/warm)
    expire in the same second → simultaneous miss → stampede. Fixed retry intervals after an outage re-stampede on
    recovery. Add `ttl ± rand` and full-jitter backoff. Pair with a **retry budget** (cap total retries) and a
@@ -48,12 +49,13 @@ proves the whole industry keeps forgetting it. **Jitter is the one line that fix
 2. **If a slow origin (O-18):** `EXPLAIN` the hot query, add the missing index — STOP. Don't cache a bug.
 3. **If a real herd:** `echo stampede <cheap|expensive>` →
    - **expensive fill** → **distributed single-flight** (SETNX + Lua UUID release) so the origin is queried **once**. The
-     holder renews its lock while it fetches, so give the fetch its own timeout.
+     holder renews its lock while it fetches, so give the fetch its own timeout. When the fetch fails, all who wait fail
+     with it, so put any retry inside the fetch.
    - **cheap fill / read-mostly** → **SWR** (serve stale, refetch one in background).
 4. **Jitter** every TTL and every retry backoff (full jitter); add a retry budget + circuit breaker.
 5. Ensure admission/rate-limit runs **before** the expensive call (hand off to `echo-limiter-design`).
-6. **Verify:** under N concurrent cold-cache requests the origin is queried **once**; after a simulated outage,
-   retries are spread (not a spike); TTLs in a batch have distinct expiries.
+6. **Verify:** under N concurrent cold-cache requests the origin is queried **once**, also when it fails; after a
+   simulated outage, retries are spread (not a spike); TTLs in a batch have distinct expiries.
 
 ## Output format
 

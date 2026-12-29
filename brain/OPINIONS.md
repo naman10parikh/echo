@@ -159,8 +159,9 @@ related: ["[[echo EXPERTISE-MAP]]", "[[echo KNOWN-PITFALLS]]", "[[echo BATTLE-TE
 - **Reason.** A stale LLM answer has **no error signature** — "it still looks like a valid answer, it's just wrong."
   Caching on prompt alone serves the old model's answers after an upgrade, indefinitely, silently. Putting the model
   version + prompt-template version + RAG-corpus version in the key means old entries simply never match again — no
-  risky DEL sweep. Directly relevant to the Energy fleet, which caches LLM calls.
-- **Source.** field-04 §7.
+  risky DEL sweep. Directly relevant to the Energy fleet, which caches LLM calls. Versions keep an answer fresh, not
+  private: put the tenant in the key as well, or one tenant gets an answer made from another's data.
+- **Source.** field-04 §7; the tenant: field-00 REF-3.
 - **Escape hatch.** None for LLM/RAG caches. For deterministic data, schema-version-keying is optional but cheap.
 
 ## O-15 — On serverless, DISTRIBUTED single-flight (SETNX+Lua release) or SWR; in-process single-flight is a LIE

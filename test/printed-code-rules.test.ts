@@ -49,19 +49,27 @@ const stampede = printed<{ singleFlight: SingleFlight }>(() => runStampede("expe
 
 /** Each caller is an instance of its own. It starts at `start`, and stops for good at `dies`. All times are in ms. */
 interface Burst {
+  readonly origin: "answers" | "fails" | "stores nothing";
   readonly fill: number;
   readonly delay: number; // to Redis
   readonly callers: readonly { readonly start: number; readonly dies: number }[];
 }
 
-/** Run a burst on a clock of its own. Returns what the callers get, how many that live get nothing, and how many calls to the origin were needless. */
-async function runBurst({ fill, delay, callers }: Burst): Promise<{ answers: string[]; unanswered: number; needless: number }> {
+/**
+ * Run a burst on a clock of its own. Returns what the callers get, how many that live get neither a value nor an error,
+ * the longest wait, and how many calls to the origin were needless: it had answered, it was being asked, or it had just
+ * failed for a caller this one waited for.
+ */
+async function runBurst({ origin, fill, delay, callers }: Burst): Promise<{ answers: string[]; unanswered: number; longest: number; needless: number }> {
   let now = 0;
   let timers: { at: number; run: () => void }[] = [];
   const locks = new Map<string, { token: string; until: number }>();
   let cached: string | null = null;
   let asking: { readonly dies: number } | null = null; // the caller that waits for the origin
+  let failed = 0; // when the origin last failed for a caller that lived to say so
   let needless = 0;
+  let ended = 0;
+  let longest = 0;
   const answers: string[] = [];
 
   callers.forEach(({ start, dies }, me) => {
@@ -72,10 +80,13 @@ async function runBurst({ fill, delay, callers }: Burst): Promise<{ answers: str
     const redis = {
       set: (key: string, token: string, { ex }: { ex: number }) =>
         over(() => (held(key) ? null : (locks.set(key, { token, until: now + ex * 1000 }), "OK"))),
+      get: (key: string) => over(() => (held(key) ? locks.get(key)!.token : null)),
       eval: (lua: string, [key]: string[], [token, ttl]: [string, number?]) =>
         over(() => {
           if (!held(key!) || locks.get(key!)!.token !== token) return 0;
-          if (lua.includes("EXPIRE")) locks.set(key!, { token, until: now + ttl! * 1000 });
+          const mark = /"SET", KEYS\[1\], "(\w+)", "EX", (\d+)/.exec(lua);
+          if (mark) locks.set(key!, { token: mark[1]!, until: now + Number(mark[2]) * 1000 });
+          else if (lua.includes("EXPIRE")) locks.set(key!, { token, until: now + ttl! * 1000 });
           else locks.delete(key!);
           return 1;
         }),
@@ -93,24 +104,34 @@ async function runBurst({ fill, delay, callers }: Burst): Promise<{ answers: str
       { now: () => now }, Object.assign(Object.create(Math) as Math, { random }),
     );
     const fetchOrigin = async (): Promise<string> => {
-      if (cached !== null || (asking && now < asking.dies)) needless++;
+      if (cached !== null || (asking && now < asking.dies) || start < failed) needless++;
       asking = callers[me]!;
       await wait(fill);
       asking = null;
-      return (cached = "answer of " + me);
+      if (origin === "fails") {
+        if (now + delay < dies) failed = now;
+        throw new Error("the origin is down");
+      }
+      const answer = "answer of " + me;
+      if (origin === "answers") cached = answer;
+      return answer;
     };
-    at(start, () => void singleFlight("report", fetchOrigin, () => over(() => cached)).then((answer) => answers.push(answer)));
+    const end = (): void => {
+      if (dies === Infinity) ended++;
+      longest = Math.max(longest, now - start);
+    };
+    at(start, () => void singleFlight("report", fetchOrigin, () => over(() => cached)).then((answer) => (answers.push(answer), end()), end));
   });
 
   const alive = callers.filter(({ dies }) => dies === Infinity).length;
-  while (answers.length < alive && now < 600_000) {
+  while (ended < alive && now < 600_000) {
     const next = timers.reduce((a, b) => (b.at < a.at ? b : a));
     timers = timers.filter((timer) => timer !== next);
     now = next.at;
     next.run();
     for (let turn = 0; turn < 20; turn++) await null; // let every promise go as far as it can before the clock moves
   }
-  return { answers, unanswered: alive - answers.length, needless };
+  return { answers, unanswered: alive - ended, longest, needless };
 }
 
 // Text as an app may have it for a caller: nothing, blanks, the separators of a key, other alphabets.
@@ -132,16 +153,33 @@ function memory() {
 const imports = (redis: object): object => ({ ...crypto, Redis: { fromEnv: () => redis } });
 
 describe("rules for the code that echo prints", { timeout: 60_000 }, () => {
+  const burst = (origin: Burst["origin"]) => (): Burst => {
+    const fill = pick([0, 40, 900, 4_800, 5_500, 7_000, 12_000]) * (0.8 + random() * 0.4);
+    const caller = () => ({ start: random() * pick([0, 200, 8_000]), dies: random() < 0.15 ? random() * 15_000 : Infinity });
+    return { origin, fill, delay: random() * 50, callers: Array.from({ length: 1 + Math.floor(random() * 6) }, caller) };
+  };
+
   it("stampede: the origin is asked once, however slow it is, and once more only for a caller that died on the way", async () => {
-    const burst = (): Burst => {
-      const fill = pick([0, 40, 900, 4_800, 5_500, 7_000, 12_000]) * (0.8 + random() * 0.4);
-      const caller = () => ({ start: random() * pick([0, 200, 8_000]), dies: random() < 0.15 ? random() * 15_000 : Infinity });
-      return { fill, delay: random() * 50, callers: Array.from({ length: 1 + Math.floor(random() * 6) }, caller) };
-    };
-    await forAll(burst, async (input) => {
+    await forAll(burst("answers"), async (input) => {
       const { answers, unanswered, needless } = await runBurst(input);
       expect({ unanswered, needless }).toEqual({ unanswered: 0, needless: 0 });
       expect(new Set(answers).size).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it("stampede: when the origin fails, all who wait fail with it, and none of them asks it again", async () => {
+    await forAll(burst("fails"), async (input) => {
+      const { answers, unanswered, needless } = await runBurst(input);
+      expect({ unanswered, needless }).toEqual({ unanswered: 0, needless: 0 });
+      expect(answers).toEqual([]);
+    });
+  });
+
+  it("stampede: when the origin's answer is never stored, nobody waits longer than a minute and one more call", async () => {
+    await forAll(burst("stores nothing"), async (input) => {
+      const { unanswered, longest } = await runBurst(input);
+      expect(unanswered).toBe(0);
+      expect(longest).toBeLessThan(60_000 + input.fill + 1_000);
     });
   });
 

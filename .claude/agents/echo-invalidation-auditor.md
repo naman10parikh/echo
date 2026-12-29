@@ -56,7 +56,7 @@ Scan the diff for each; flag with `file:line` + the anchor + the one-line fix.
     read-your-writes → combine with a router refresh / `updateTag()` (eager), or accept the stale window.
 12. **Stale LLM cache with no version key (O-14 🔴 / S-18).** An LLM/RAG response cached on prompt alone → after a
     model/template/corpus bump the old answer is served indefinitely with no error signature. → version-key on model
-    + prompt-template + RAG-corpus.
+    + prompt-template + RAG-corpus, after the tenant.
 13. **CF cache-tag purge assumed on a non-Enterprise plan (P-27 🟡) / CF `ratelimit` binding as exact-global
     (P-28 🟠).** Cloudflare-specific paywall/consistency traps — flag the assumption.
 

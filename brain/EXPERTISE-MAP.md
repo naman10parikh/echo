@@ -174,6 +174,9 @@ The taxonomy + the war stories (deeper in [[echo BATTLE-TESTED-SCENARIOS]] S-05.
 - A stale LLM answer has **no error signature** — it's plausible and wrong. **Put the model version, prompt-template
   version, and RAG-corpus version IN the cache key.** Version-keying means stale entries simply never match again —
   no risky DEL sweep. This is not optional for the fleet, which caches LLM calls. (source: field-04 §7 — opinion O-14)
+- **The tenant goes in the key too** (3a): the same question from two tenants can have two answers, and a key without
+  the tenant gives one of them the other's. The key that `echo cache llm` prints starts with the tenant, and an empty
+  tenant is refused.
 
 ### 3e. Edge caching + SWR + Next.js (the platform reality echo defends)
 - **stale-while-revalidate** (RFC 5861): serve stale instantly, refetch in background — the right default for
@@ -202,7 +205,8 @@ The two herds share a root cause (**synchronization**) and a one-line fix (**jit
   *concentrates* a synchronized spike onto it. (source: field-01 thesis)
 - **The four mitigation patterns** (menu in [[echo TOOL-MATRIX]] §Stampede, deeper in S-01/S-02):
   1. **Distributed lock (SETNX, Lua-guarded release)** — the serverless-safe single-flight. Mandatory atomic
-     release comparing a UUID. Use for *expensive* fills.
+     release comparing a UUID. The holder renews the lock while it fetches, and those who wait fail with it when the
+     fetch fails (S-04). Use for *expensive* fills.
   2. **Probabilistic early expiration (XFetch)** — `P(refresh) = exp(-remaining/(beta*delta))`; refresh before
      expiry. For known mega-hot keys with predictable cost.
   3. **In-process single-flight** — ⚠️ "doesn't persist across instances" — this is the Map-bug class. A *latency

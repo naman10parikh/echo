@@ -34,8 +34,8 @@ description: Cache a hot path without leaking across tenants or serving stale da
    → `DEL` returns 0, stale persists silently. Build the key once with `echo key <entity> <id>`; the reader, the
    invalidator, AND the limiter import the SAME builder. **A `DEL → 0` on an expected key is a logged signal, not a success.**
 5. **VERSION-KEY anything whose validity depends on external state (O-14 / S-18).** An LLM/RAG/schema-version-bound
-   value: put the **model version + prompt-template version + RAG-corpus version** in the key. After an upgrade, old
-   entries simply never match again — no risky DEL sweep, no silently-wrong stale answer.
+   value: put the **model version + prompt-template version + RAG-corpus version** in the key, after the tenant. After an
+   upgrade, old entries simply never match again — no risky DEL sweep, no silently-wrong stale answer.
 
 ## Platform gotcha echo always flags (P-26)
 

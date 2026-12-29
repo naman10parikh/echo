@@ -1,6 +1,6 @@
 /**
  * The emitted single-flight code must reach the origin ONCE under a cold-cache burst (O-15/S-04), also when the
- * fill is slow. Runs the code `echo stampede expensive` prints, against an in-memory stand-in for Redis.
+ * fill is slow or fails. Runs the code `echo stampede expensive` prints, against an in-memory stand-in for Redis.
  */
 import { describe, it, expect } from "vitest";
 import * as crypto from "node:crypto";
@@ -19,8 +19,13 @@ function loadEmitted(): SingleFlight {
       locks.set(key, token);
       return "OK";
     },
-    eval: async (_lua: string, [key]: string[], [token]: string[]) =>
-      locks.get(key!) === token && locks.delete(key!) ? 1 : 0,
+    get: async (key: string) => locks.get(key) ?? null,
+    eval: async (lua: string, [key]: string[], [token]: string[]) => {
+      if (locks.get(key!) !== token) return 0;
+      if (lua.includes('"failed"')) locks.set(key!, "failed");
+      else locks.delete(key!);
+      return 1;
+    },
   };
   const { code } = JSON.parse(capture(() => runStampede("expensive", { json: true })).code) as { code: string };
   const js = ts.transpileModule(code, {
@@ -47,6 +52,21 @@ describe("emitted single-flight code (O-15/S-04)", () => {
       Array.from({ length: 10 }, () => singleFlight("report", fetchOrigin, async () => cached)),
     );
     expect(results).toEqual(Array(10).fill("fresh"));
+    expect(originCalls).toBe(1);
+  });
+
+  it("asks an origin that fails once for 10 callers, and fails them all then", async () => {
+    const singleFlight = loadEmitted();
+    let originCalls = 0;
+    const fetchOrigin = async (): Promise<string> => {
+      originCalls += 1;
+      await new Promise((r) => setTimeout(r, 200));
+      throw new Error("the origin is down");
+    };
+    const results = await Promise.allSettled(
+      Array.from({ length: 10 }, () => singleFlight("report", fetchOrigin, async () => null)),
+    );
+    expect(results.map((r) => r.status)).toEqual(Array(10).fill("rejected"));
     expect(originCalls).toBe(1);
   });
 });
