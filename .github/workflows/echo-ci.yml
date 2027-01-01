@@ -70,6 +70,8 @@ jobs:
       - name: Skeleton phase
         if: steps.rt.outputs.armed == 'false'
         run: echo "skeleton phase — build gate auto-arms when package.json lands (CP123 Wave B)"
+      - name: Tests of the guards in .claude/hooks
+        run: node --test .claude/hooks/check-guards.mjs
 
   # ── THE acceptance test (PLAN §5; E4) — red-blocking on PR + push to main. ──────────────────────────────────
   # Boots a hermetic SRH+Redis envelope ($0, NO Upstash creds — D15). The Vitest clauses are local-first
