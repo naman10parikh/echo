@@ -53,26 +53,26 @@ own built-in `echo` before any `echo` on the PATH, so `npx ... echo --help` woul
 echo --help | --version                  # usage; exits 0
 echo design "<endpoint>" [--json]        # start here: picks the right sub-tools for an endpoint and chains them;
                                           #   --json prints only the plan, not the code
-echo audit <path>                         # scan app/api/** for the new Map() anti-pattern (P-01) — reports a
+echo audit <path>                         # scan JS/TS in <path>, serverless or not, for the new Map() anti-pattern (P-01) — reports a
                                           #   source-of-truth Map (BUG, exit≠0) vs ephemeralCache Map (OK, P-02)
-echo limiter <endpoint-kind>              # emit a correct limiter: store+algo+identity-key+atomic+concurrency-cap+fail-mode
+echo limiter <endpoint-kind>              # emit a limiter: store+algo+identity-key+atomic+fail-mode; the concurrency cap is only a comment, so add it yourself
 echo cache <pattern>                      # emit a correct cache: SWR + always-TTL+jitter + per-tenant key + invalidation
                                           #   `cache llm` keys on tenant + model + prompt template + RAG corpus
-echo idempotency <endpoint>               # emit the Stripe pattern: atomic SET NX + fingerprint→400 + 24h TTL + fail-CLOSED + DB-unique backstop
-echo stampede <key-cost>                  # emit the right herd defense: distributed single-flight (SETNX+Lua) or SWR — never in-process Map
+echo idempotency <endpoint>               # emit the Stripe pattern: atomic SET NX + fingerprint→400 + 24h TTL + fail-CLOSED; the DB UNIQUE backstop is only a comment, so add it yourself
+echo stampede <key-cost>                  # for `expensive`, emit distributed single-flight (SETNX+Lua), never in-process Map; for `cheap`, only a comment that points to `echo cache` (SWR)
                                           #   the holder renews its lock, so a slow origin is still asked once; when
                                           #   the origin fails, all who wait fail with it
 echo cost --algo <a> --rps <n> [--regions <n>] [--analytics]   # commands/request × cost projection + fixed-instance break-even
-echo key <entity> <id>                    # the ONE cacheKey()/limiterKey() builder — keys-as-contracts; an empty part exits 1
+echo key <entity> <id>                    # print one cacheKey(entity, id) — keys-as-contracts; never mix it with `echo cache` keys; an empty part exits 1
 echo store --runtime <edge|node|cf>       # recommend the store for the runtime; refuses CF-KV-as-counter
 echo brain "<question>"                   # BM25 query over brain/ — the queryable memory layer
 echo doctor                               # assert env presence (UPSTASH_REDIS_REST_URL/_TOKEN) at boot
-echo example --runtime <r>                # print the runtime-correct upstash/ratelimit-js example (lift, don't generate)
+echo example --runtime <r>                # print an example to lift: upstash/ratelimit-js (edge, cf) or rate-limiter-flexible (node); if unknown, the edge one
 ```
 
 ### MCP server (agent-callable) — stdio, registered in `.mcp.json`
 ```
-echo_audit_state        { path }                            -> { bugs:[{file,line,kind}], okMaps:[...] }
+echo_audit_state        { path }                            -> { bugs:[{file,line,kind}], okMaps:[...], unreadable:[...] }   # clean only when bugs and unreadable are both empty
 echo_design_limiter     { endpointKind, runtime? }           -> { code, store, algorithm, key, failMode, rationale[] }
 echo_design_cache       { pattern, runtime? }                -> { pattern, runtime, code, rationale[] }
 echo_design_idempotency { endpoint }                         -> { code, ttlSec:86400, failMode:"closed", dbBackstop:true }
@@ -91,7 +91,7 @@ limiter that fails closed.
 
 Start it over stdio, straight from GitHub, in any MCP client: `npx -y -p github:naman10parikh/echo echo-mcp`. The
 root `.mcp.json` does exactly this, with `context7` kept alongside (the docs MCP — the staleness antidote). The
-maintainer's set (the local build, github, obsidian) is in `.mcp.dev.json`; env values are `${VAR}` refs
+maintainer's set (the local build, github, obsidian) is in `.mcp.dev.json`; keys are `${VAR}` refs
 only — no live keys.
 
 ### Skills (the taste, operationalized) — `skills/*/SKILL.md`
@@ -122,7 +122,7 @@ node workflows/rsi.workflow.js         # the deterministic improvement loop: dri
 ```
 
 **Done means** `pnpm build && pnpm test && pnpm eval` exits 0, and any change to emitted code has a test that runs that
-code. The evals only match patterns in the emitted text. The tests in `test/acceptance/` run the library or a copy of
+code. The evals never run it: they match patterns in its text. The tests in `test/acceptance/` run the library or a copy of
 the logic, so they still pass when an emitter in `src/commands/` breaks. With no `UPSTASH_REDIS_REST_URL` and
 `UPSTASH_REDIS_REST_TOKEN`, the limiter acceptance test uses an in-process stand-in, not the real library.
 
